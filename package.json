@@ -1,0 +1,10 @@
+{
+  "name": "silenced-voices-stage-projection",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive backdrop projection, AI vision tracking, 4-corner keystone calibration, and web operator console for 'Silenced Voices'.",
+  "scripts": {
+    "start": "npx --yes serve -l 3030 .",
+    "start:python": "python -m http.server 3030"
+  }
+}

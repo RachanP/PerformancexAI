@@ -1,0 +1,24 @@
+# Unrelated local folder in workspace
+a-math-3d-print/
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+.vscode/
+.idea/
+
+# Dependencies & caches
+node_modules/
+__pycache__/
+*.pyc
+*.log
+
+# Temporary / raw media exports (avoid exceeding GitHub 100 MB limit)
+*.tmp
+*.bak
+*.crdownload
+*.mov
+*.wav
+scratch/

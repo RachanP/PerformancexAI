@@ -1,0 +1,1166 @@
+{
+	Tools = ordered() {
+		NP04_Article_SideColumn = GroupOperator {
+			CtrlWZoom = false,
+			Inputs = ordered() {
+				MainInput1 = InstanceInput { SourceOp = "MediaPrintGrade", Source = "Input" },
+				Input2 = InstanceInput { SourceOp = "MainHeadline", Source = "StyledText", Name = "พาดหัวไม้หลัก" },
+				Input3 = InstanceInput { SourceOp = "MainHeadline", Source = "Font", Name = "ฟอนต์พาดหัว" },
+				Input4 = InstanceInput { SourceOp = "ColSubHead", Source = "StyledText", Name = "หัวข่าวกล่องเขียวฝั่งขวา" },
+				Input5 = InstanceInput { SourceOp = "ColBodyText", Source = "StyledText", Name = "เนื้อข่าวคอลัมน์ขวา" },
+				Input6 = InstanceInput { SourceOp = "BotCaption", Source = "StyledText", Name = "แถบคาดดำกลางล่าง" },
+				Input7 = InstanceInput { SourceOp = "MediaPrintGrade", Source = "WheelSaturation1", Name = "ความสดสีภาพ (0.52=หมึกสี, 0=ขาวดำ)" },
+				Input8 = InstanceInput { SourceOp = "MediaTransform", Source = "Size", Name = "ซูมภาพ/คลิป" },
+				Input9 = InstanceInput { SourceOp = "MediaTransform", Source = "Center", Name = "ตำแหน่งภาพ/คลิป" },
+				Input10 = InstanceInput { SourceOp = "FinalOutput", Source = "Blend", Name = "ความเข้มขอบมืด (Vignette)" },
+			},
+			Outputs = {
+				MainOutput1 = InstanceOutput {
+					SourceOp = "FinalOutput",
+					Source = "Output",
+				},
+			},
+			ViewInfo = GroupInfo { Pos = { 0, 0 } },
+			Tools = ordered() {
+		PaperPulpBase = FastNoise {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				Detail = Input { Value = 10, },
+				Contrast = Input { Value = 0.28, },
+				XScale = Input { Value = 11.0, },
+				Color1Red = Input { Value = 0.925, },
+				Color1Green = Input { Value = 0.918, },
+				Color1Blue = Input { Value = 0.898, },
+				Color1Alpha = Input { Value = 1, },
+				Color2Red = Input { Value = 0.865, },
+				Color2Green = Input { Value = 0.858, },
+				Color2Blue = Input { Value = 0.836, },
+				Color2Alpha = Input { Value = 1, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -980, 0 } },
+		},
+		PaperFiberGrain = FastNoise {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				Detail = Input { Value = 10, },
+				Contrast = Input { Value = 0.62, },
+				XScale = Input { Value = 280.0, },
+				Color1Red = Input { Value = 1.0, },
+				Color1Green = Input { Value = 0.996, },
+				Color1Blue = Input { Value = 0.985, },
+				Color1Alpha = Input { Value = 1, },
+				Color2Red = Input { Value = 0.86, },
+				Color2Green = Input { Value = 0.854, },
+				Color2Blue = Input { Value = 0.835, },
+				Color2Alpha = Input { Value = 1, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -980, 75 } },
+		},
+		PaperCreaseTexture = FastNoise {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				Detail = Input { Value = 7, },
+				Contrast = Input { Value = 0.35, },
+				XScale = Input { Value = 18.0, },
+				Discontinuous = Input { Value = 1, },
+				Color1Red = Input { Value = 1.0, },
+				Color1Green = Input { Value = 0.995, },
+				Color1Blue = Input { Value = 0.985, },
+				Color1Alpha = Input { Value = 1, },
+				Color2Red = Input { Value = 0.91, },
+				Color2Green = Input { Value = 0.904, },
+				Color2Blue = Input { Value = 0.888, },
+				Color2Alpha = Input { Value = 1, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -980, 150 } },
+		},
+		PaperBaseCanvas = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "PaperPulpBase", Source = "Output", },
+				Foreground = Input { SourceOp = "PaperFiberGrain", Source = "Output", },
+				ApplyMode = Input { Value = FuID { "Multiply" }, },
+				Blend = Input { Value = 0.55, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -820, 0 } },
+		},
+		TopGreenStrip_Mask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.5000, 0.9640 }, },
+				Width = Input { SourceOp = "TopGreenStrip_W_Spline", Source = "Value", },
+				Height = Input { Value = 0.0340, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -700, -210 } },
+		},
+		TopGreenStrip = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.0000, },
+				TopLeftGreen = Input { Value = 0.5450, },
+				TopLeftBlue = Input { Value = 0.4250, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "TopGreenStrip_Mask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -700, -260 } },
+		},
+		TopGreenStrip_W_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 190, Blue = 60 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 2.000, 0.00000 }, Flags = { Linear = true } },
+				[6] = { 0.00000, LH = { 4.680, 0.00000 }, RH = { 13.440, 0.00000 }, Flags = { Smooth = true } },
+				[18] = { 0.95000, LH = { 10.560, 0.95000 }, Flags = { Smooth = true } },
+			}
+		},
+		TopGreenTxt = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.5000, 0.9640 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.9550, },
+				Green1 = Input { Value = 0.9480, },
+				Blue1 = Input { Value = 0.9280, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "รายงานสืบสวนพิเศษ นสพ.เสียงไทย เปิดแฟ้มข้อเท็จจริง หน้า 1", },
+				Font = Input { Value = "MN Thangkan Light", },
+				Style = Input { Value = "Regular", },
+				Size = Input { Value = 0.0320, },
+				SizeX = Input { Value = 0.960, },
+				CharacterSpacing = Input { Value = 1.000, },
+				LineSpacing = Input { Value = 1.000, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = 0, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -600, -260 } },
+		},
+		TopBlackHL_Mask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.5000, 0.8580 }, },
+				Width = Input { SourceOp = "TopBlackHL_W_Spline", Source = "Value", },
+				Height = Input { Value = 0.1450, },
+				CornerRadius = Input { Value = 0.0040, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -500, -210 } },
+		},
+		TopBlackHL = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.1250, },
+				TopLeftGreen = Input { Value = 0.1300, },
+				TopLeftBlue = Input { Value = 0.1380, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "TopBlackHL_Mask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -500, -260 } },
+		},
+		TopBlackHL_W_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 190, Blue = 60 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 3.333, 0.00000 }, Flags = { Linear = true } },
+				[10] = { 0.00000, LH = { 7.800, 0.00000 }, RH = { 18.680, 0.00000 }, Flags = { Smooth = true } },
+				[24] = { 0.95000, LH = { 15.320, 0.95000 }, Flags = { Smooth = true } },
+			}
+		},
+		MainHeadline = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.5000, 0.8600 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.9550, },
+				Green1 = Input { Value = 0.9480, },
+				Blue1 = Input { Value = 0.9280, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "คำแถลงสวนทางความจริง", },
+				Font = Input { Value = "TS-Prachachon-NP", },
+				Style = Input { Value = "Regular", },
+				Size = Input { Value = 0.1320, },
+				SizeX = Input { Value = 0.920, },
+				Start = Input { Value = 0, },
+				End = Input { SourceOp = "MainHeadline_End_Spline", Source = "Value", },
+				CharacterSpacing = Input { Value = 0.970, },
+				LineSpacing = Input { Value = 1.000, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = 0, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -400, -260 } },
+		},
+		MainHeadline_End_Spline = BezierSpline {
+			SplineColor = { Red = 100, Green = 235, Blue = 195 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 5.999, 0.00000 }, Flags = { Linear = true } },
+				[18] = { 0.00000, LH = { 12.001, 0.00000 }, RH = { 25.999, 0.33330 }, Flags = { Linear = true } },
+				[42] = { 1.00000, LH = { 27.120, 1.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		MediaPrintGrade = ColorCorrector {
+			Inputs = {
+				WheelSaturation1 = Input { Value = 0.52, },
+				MasterRGBContrast = Input { Value = 1.12, },
+				MasterRGBGain = Input { Value = 0.94, },
+				ColorRanges = Input {
+					Value = ColorCurves {
+						Curves = {
+							{ Points = { { 0, 1 }, { 0.4, 0.2 }, { 0.6, 0 }, { 1, 0 } } },
+							{ Points = { { 0, 0 }, { 0.4, 0 }, { 0.6, 0.2 }, { 1, 1 } } }
+						}
+					},
+				},
+			},
+			ViewInfo = OperatorInfo { Pos = { -980, 360 } },
+		},
+		MediaTransform = Transform {
+			Inputs = {
+				Input = Input { SourceOp = "MediaPrintGrade", Source = "Output", },
+				Center = Input { Value = { 0.5, 0.5 }, },
+				Size = Input { Value = 1.0, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -820, 360 } },
+		},
+		MediaCanvasBG = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.10, },
+				TopLeftGreen = Input { Value = 0.10, },
+				TopLeftBlue = Input { Value = 0.10, },
+				TopLeftAlpha = Input { Value = 0.0, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -820, 440 } },
+		},
+		MediaPlaced = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "MediaCanvasBG", Source = "Output", },
+				Foreground = Input { SourceOp = "MediaTransform", Source = "Output", },
+				Center = Input { Value = { 0.3250, 0.5480 }, },
+				Size = Input { Value = 0.9938, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -660, 360 } },
+		},
+		TileMask1 = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.1056, 0.5480 }, },
+				Width = Input { Value = 0.1502, },
+				Height = Input { SourceOp = "Tile1H_Spline", Source = "Value", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -660, 500 } },
+		},
+		TileMask2 = RectangleMask {
+			Inputs = {
+				PaintMode = Input { Value = FuID { "Add" }, },
+				Center = Input { Value = { 0.2519, 0.5480 }, },
+				Width = Input { Value = 0.1502, },
+				Height = Input { SourceOp = "Tile2H_Spline", Source = "Value", },
+				EffectMask = Input { SourceOp = "TileMask1", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -530, 500 } },
+		},
+		TileMask3 = RectangleMask {
+			Inputs = {
+				PaintMode = Input { Value = FuID { "Add" }, },
+				Center = Input { Value = { 0.3981, 0.5480 }, },
+				Width = Input { Value = 0.1502, },
+				Height = Input { SourceOp = "Tile3H_Spline", Source = "Value", },
+				EffectMask = Input { SourceOp = "TileMask2", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -400, 500 } },
+		},
+		TileMask4 = RectangleMask {
+			Inputs = {
+				PaintMode = Input { Value = FuID { "Add" }, },
+				Center = Input { Value = { 0.5444, 0.5480 }, },
+				Width = Input { Value = 0.1502, },
+				Height = Input { SourceOp = "Tile4H_Spline", Source = "Value", },
+				EffectMask = Input { SourceOp = "TileMask3", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -270, 500 } },
+		},
+		MediaBorderMask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.3250, 0.5480 }, },
+				Width = Input { Value = 0.5990, },
+				Height = Input { Value = 0.4420, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -510, 580 } },
+		},
+		MediaFrameBackplate = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.0000, },
+				TopLeftGreen = Input { Value = 0.5450, },
+				TopLeftBlue = Input { Value = 0.4250, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "MediaBorderMask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -370, 580 } },
+		},
+		MediaWindowFramed = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "MediaFrameBackplate", Source = "Output", },
+				Foreground = Input { SourceOp = "MediaPlaced", Source = "Output", },
+				EffectMask = Input { SourceOp = "TileMask4", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -230, 360 } },
+		},
+		Tile1H_Spline = BezierSpline {
+			SplineColor = { Red = 235, Green = 195, Blue = 75 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 4.999, 0.00000 }, Flags = { Linear = true } },
+				[15] = { 0.00000, LH = { 11.700, 0.00000 }, RH = { 20.580, 0.00000 }, Flags = { Smooth = true } },
+				[24] = { 0.43000, LH = { 18.420, 0.43000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tile2H_Spline = BezierSpline {
+			SplineColor = { Red = 235, Green = 195, Blue = 75 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 6.999, 0.00000 }, Flags = { Linear = true } },
+				[21] = { 0.00000, LH = { 16.380, 0.00000 }, RH = { 26.580, 0.00000 }, Flags = { Smooth = true } },
+				[30] = { 0.43000, LH = { 24.420, 0.43000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tile3H_Spline = BezierSpline {
+			SplineColor = { Red = 235, Green = 195, Blue = 75 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 4.000, 0.00000 }, Flags = { Linear = true } },
+				[12] = { 0.00000, LH = { 9.360, 0.00000 }, RH = { 17.580, 0.00000 }, Flags = { Smooth = true } },
+				[21] = { 0.43000, LH = { 15.420, 0.43000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tile4H_Spline = BezierSpline {
+			SplineColor = { Red = 235, Green = 195, Blue = 75 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 5.999, 0.00000 }, Flags = { Linear = true } },
+				[18] = { 0.00000, LH = { 14.040, 0.00000 }, RH = { 23.580, 0.00000 }, Flags = { Smooth = true } },
+				[27] = { 0.43000, LH = { 21.420, 0.43000 }, Flags = { Smooth = true } },
+			}
+		},
+		RightGreenHead_Mask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.8000, 0.7080 }, },
+				Width = Input { SourceOp = "RightGreenHead_W_Spline", Source = "Value", },
+				Height = Input { Value = 0.1120, },
+				CornerRadius = Input { Value = 0.0050, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -500, 230 } },
+		},
+		RightGreenHead = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.0000, },
+				TopLeftGreen = Input { Value = 0.5450, },
+				TopLeftBlue = Input { Value = 0.4250, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "RightGreenHead_Mask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -500, 180 } },
+		},
+		RightGreenHead_W_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 190, Blue = 60 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 5.999, 0.00000 }, Flags = { Linear = true } },
+				[18] = { 0.00000, LH = { 14.040, 0.00000 }, RH = { 26.680, 0.00000 }, Flags = { Smooth = true } },
+				[32] = { 0.33000, LH = { 23.320, 0.33000 }, Flags = { Smooth = true } },
+			}
+		},
+		ColSubHead = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.8000, 0.7100 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.9550, },
+				Green1 = Input { Value = 0.9480, },
+				Blue1 = Input { Value = 0.9280, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "ตรวจพบสาร\nเกินค่ามาตรฐาน", },
+				Font = Input { Value = "TS-Prachachon-NP", },
+				Style = Input { Value = "Regular", },
+				Size = Input { Value = 0.0600, },
+				SizeX = Input { Value = 0.920, },
+				Start = Input { Value = 0, },
+				End = Input { SourceOp = "ColSubHead_End_Spline", Source = "Value", },
+				CharacterSpacing = Input { Value = 0.960, },
+				LineSpacing = Input { Value = 0.900, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = 0, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -400, 180 } },
+		},
+		ColSubHead_End_Spline = BezierSpline {
+			SplineColor = { Red = 100, Green = 235, Blue = 195 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 8.666, 0.00000 }, Flags = { Linear = true } },
+				[26] = { 0.00000, LH = { 17.334, 0.00000 }, RH = { 33.333, 0.33330 }, Flags = { Linear = true } },
+				[48] = { 1.00000, LH = { 34.360, 1.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		ColBodyText = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.6480, 0.4850 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.1250, },
+				Green1 = Input { Value = 0.1300, },
+				Blue1 = Input { Value = 0.1380, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "รายงานจากที่ประชุมรัฐสภาท่ามกลางกระแสจับตาของสาธารณชน\nต่อคำชี้แจงเรื่องผลกระทบสิ่งแวดล้อมและข้อเท็จจริงที่ยังไร้คำตอบ\nจากหน่วยงานที่รับผิดชอบ แหล่งข่าวระบุมีการยื่นเอกสารตรวจสอบ\nซ้ำหลายครั้งตลอดช่วงที่ผ่านมาแต่รายงานฉบับสมบูรณ์ยังไม่ถูกเปิด\nเผยต่อประชาชนอย่างเป็นทางการ ทำให้หลายฝ่ายตั้งข้อสังเกตว่าอาจ\nมีความพยายามดึงเรื่องให้เงียบหายไปตามกระแสข่าวรายวัน\nมีต่อหน้า 16\n\nตัวแทนชุมชนในพื้นที่เปิดเผยว่ายังคงพบความผิดปกติอย่างต่อเนื่อง\nตลอดแนวลำน้ำและพื้นที่เกษตรกรรมโดยรอบ แม้ส่วนกลางยืนยันว่า\nสถานการณ์อยู่ภายใต้การควบคุมและตรวจไม่พบสารตกค้างเกินค่า\nมาตรฐานก็ตาม ล่าสุดชาวบ้านเตรียมรวมตัวเข้ายื่นหนังสือทวงถาม\nผลตรวจน้ำฉบับเต็มต่อประธานสภาผู้แทนราษฎรในวันทำการถัดไป\nพร้อมเรียกร้องให้ลงพื้นที่พิสูจน์ความจริงร่วมกันต่อหน้าสื่อ\nมีต่อหน้า 8", },
+				Font = Input { Value = "TH Sarabun New", },
+				Style = Input { Value = "Bold", },
+				Size = Input { Value = 0.0195, },
+				CharacterSpacing = Input { Value = 1.000, },
+				LineSpacing = Input { Value = 1.030, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = -1, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -300, 180 } },
+		},
+		BotBlackBanner_Mask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.5000, 0.2920 }, },
+				Width = Input { SourceOp = "BotBlackBanner_W_Spline", Source = "Value", },
+				Height = Input { Value = 0.0480, },
+				CornerRadius = Input { Value = 0.0030, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -200, 310 } },
+		},
+		BotBlackBanner = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.1250, },
+				TopLeftGreen = Input { Value = 0.1300, },
+				TopLeftBlue = Input { Value = 0.1380, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "BotBlackBanner_Mask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -200, 260 } },
+		},
+		BotBlackBanner_W_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 190, Blue = 60 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 9.332, 0.00000 }, Flags = { Linear = true } },
+				[28] = { 0.00000, LH = { 21.840, 0.00000 }, RH = { 37.920, 0.00000 }, Flags = { Smooth = true } },
+				[44] = { 0.95000, LH = { 34.080, 0.95000 }, Flags = { Smooth = true } },
+			}
+		},
+		BotCaption = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.5000, 0.2920 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.9450, },
+				Green1 = Input { Value = 0.8550, },
+				Blue1 = Input { Value = 0.2450, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "จับตาการลงมติสภา ประชาชนรอฟังคำตอบที่เป็นธรรม", },
+				Font = Input { Value = "TS-Prachachon-NP", },
+				Style = Input { Value = "Regular", },
+				Size = Input { Value = 0.0520, },
+				SizeX = Input { Value = 0.940, },
+				Start = Input { Value = 0, },
+				End = Input { SourceOp = "BotCaption_End_Spline", Source = "Value", },
+				CharacterSpacing = Input { Value = 0.970, },
+				LineSpacing = Input { Value = 1.000, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = 0, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -100, 260 } },
+		},
+		BotCaption_End_Spline = BezierSpline {
+			SplineColor = { Red = 100, Green = 235, Blue = 195 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 11.999, 0.00000 }, Flags = { Linear = true } },
+				[36] = { 0.00000, LH = { 24.001, 0.00000 }, RH = { 43.333, 0.33330 }, Flags = { Linear = true } },
+				[58] = { 1.00000, LH = { 44.360, 1.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		BotC1 = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.0350, 0.1400 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.1250, },
+				Green1 = Input { Value = 0.1300, },
+				Blue1 = Input { Value = 0.1380, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "ผู้เชี่ยวชาญด้านสิ่งแวดล้อมชี้ข้อมูลเชิงลึกและเสียงสะท้อนจากชาว\nบ้านในพื้นที่ได้รับผลกระทบโดยตรงต้องได้รับการรับฟังอย่างโปร่งใส\nในเวทีสาธารณะระดับประเทศ ขณะเดียวกันนักวิชาการและสื่อหลาย\nสำนักต่างตั้งคำถามถึงความชัดเจนของมาตรการฟื้นฟูระยะยาวและ\nความรับผิดชอบของผู้เกี่ยวข้องหลังการอภิปรายในสัปดาห์นี้ว่าจะ\nเดินหน้าตั้งคณะกรรมการอิสระตรวจสอบข้อเท็จจริงหรือไม่\nมีต่อหน้า 12", },
+				Font = Input { Value = "TH Sarabun New", },
+				Style = Input { Value = "Bold", },
+				Size = Input { Value = 0.0195, },
+				CharacterSpacing = Input { Value = 1.000, },
+				LineSpacing = Input { Value = 1.030, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = -1, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -400, 340 } },
+		},
+		BotC2 = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.3600, 0.1400 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.1250, },
+				Green1 = Input { Value = 0.1300, },
+				Blue1 = Input { Value = 0.1380, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "สส.ฝ่ายตรวจสอบจี้เปิดรายงานผลตรวจฉบับเต็มต่อที่ประชุมสภา\nย้ำประชาชนมีสิทธิรับรู้ข้อเท็จจริงทุกประเด็นโดยไม่มีการปิดบัง\nซ่อนเร้น พร้อมเสนอตั้งคณะกรรมาธิการวิสามัญเร่งด่วนตรวจสอบ\nทุกขั้นตอนให้ได้ข้อสรุปชัดเจนภายในกรอบเวลา 14 วัน หากพบการ\nละเว้นการปฏิบัติหน้าที่จะยื่นเรื่องเอาผิดตามกฎหมายจนถึงที่สุด\nโดยไม่ละเว้นผู้มีตำแหน่งระดับสูงรายใดทั้งสิ้น\nมีต่อหน้า 4", },
+				Font = Input { Value = "TH Sarabun New", },
+				Style = Input { Value = "Bold", },
+				Size = Input { Value = 0.0195, },
+				CharacterSpacing = Input { Value = 1.000, },
+				LineSpacing = Input { Value = 1.030, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = -1, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -300, 340 } },
+		},
+		BotYellowCall_Mask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.8150, 0.1400 }, },
+				Width = Input { SourceOp = "BotYellowCall_W_Spline", Source = "Value", },
+				Height = Input { Value = 0.2150, },
+				CornerRadius = Input { Value = 0.0050, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -200, 390 } },
+		},
+		BotYellowCall = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.9450, },
+				TopLeftGreen = Input { Value = 0.8550, },
+				TopLeftBlue = Input { Value = 0.2450, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "BotYellowCall_Mask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -200, 340 } },
+		},
+		BotYellowCall_W_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 190, Blue = 60 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 11.332, 0.00000 }, Flags = { Linear = true } },
+				[34] = { 0.00000, LH = { 26.520, 0.00000 }, RH = { 42.680, 0.00000 }, Flags = { Smooth = true } },
+				[48] = { 0.31000, LH = { 39.320, 0.31000 }, Flags = { Smooth = true } },
+			}
+		},
+		BotYellowCallTxt = TextPlus {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				Center = Input { Value = { 0.8150, 0.1400 }, },
+				LayoutRotation = Input { Value = 1, },
+				TransformRotation = Input { Value = 1, },
+				Softness1 = Input { Value = 1, },
+				Red1 = Input { Value = 0.0000, },
+				Green1 = Input { Value = 0.5450, },
+				Blue1 = Input { Value = 0.4250, },
+				Alpha1 = Input { Value = 1, },
+				StyledText = Input { Value = "สำนักข่าว\nหัวเขียว\nเจาะลึกมติลับ\nมีต่อหน้า 3", },
+				Font = Input { Value = "TS-Prachachon-NP", },
+				Style = Input { Value = "Regular", },
+				Size = Input { Value = 0.0480, },
+				SizeX = Input { Value = 0.940, },
+				Start = Input { Value = 0, },
+				End = Input { SourceOp = "BotYellowCallTxt_End_Spline", Source = "Value", },
+				CharacterSpacing = Input { Value = 0.960, },
+				LineSpacing = Input { Value = 0.950, },
+				VerticalJustificationNew = Input { Value = 3, },
+				HorizontalLeftCenterRight = Input { Value = 0, },
+				HorizontalJustificationNew = Input { Value = 3, },
+			},
+			ViewInfo = OperatorInfo { Pos = { -100, 340 } },
+		},
+		BotYellowCallTxt_End_Spline = BezierSpline {
+			SplineColor = { Red = 100, Green = 235, Blue = 195 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, RH = { 13.999, 0.00000 }, Flags = { Linear = true } },
+				[42] = { 0.00000, LH = { 28.001, 0.00000 }, RH = { 48.666, 0.33330 }, Flags = { Linear = true } },
+				[62] = { 1.00000, LH = { 49.600, 1.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		LayoutMerge_1 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+				Foreground = Input { SourceOp = "TopGreenStrip", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -605, 0 } },
+		},
+		LayoutMerge_2 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_1", Source = "Output", },
+				Foreground = Input { SourceOp = "TopGreenTxt", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -560, 0 } },
+		},
+		LayoutMerge_3 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_2", Source = "Output", },
+				Foreground = Input { SourceOp = "TopBlackHL", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -515, 0 } },
+		},
+		LayoutMerge_4 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_3", Source = "Output", },
+				Foreground = Input { SourceOp = "MainHeadline", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -470, 0 } },
+		},
+		LayoutMerge_5 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_4", Source = "Output", },
+				Foreground = Input { SourceOp = "MediaWindowFramed", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -425, 0 } },
+		},
+		LayoutMerge_6 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_5", Source = "Output", },
+				Foreground = Input { SourceOp = "RightGreenHead", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -380, 0 } },
+		},
+		LayoutMerge_7 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_6", Source = "Output", },
+				Foreground = Input { SourceOp = "ColSubHead", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -335, 0 } },
+		},
+		LayoutMerge_8 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_7", Source = "Output", },
+				Foreground = Input { SourceOp = "ColBodyText", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -290, 0 } },
+		},
+		LayoutMerge_9 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_8", Source = "Output", },
+				Foreground = Input { SourceOp = "BotBlackBanner", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -245, 0 } },
+		},
+		LayoutMerge_10 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_9", Source = "Output", },
+				Foreground = Input { SourceOp = "BotCaption", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -200, 0 } },
+		},
+		LayoutMerge_11 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_10", Source = "Output", },
+				Foreground = Input { SourceOp = "BotC1", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -155, 0 } },
+		},
+		LayoutMerge_12 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_11", Source = "Output", },
+				Foreground = Input { SourceOp = "BotC2", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -110, 0 } },
+		},
+		LayoutMerge_13 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_12", Source = "Output", },
+				Foreground = Input { SourceOp = "BotYellowCall", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -65, 0 } },
+		},
+		LayoutMerge_14 = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "LayoutMerge_13", Source = "Output", },
+				Foreground = Input { SourceOp = "BotYellowCallTxt", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { -20, 0 } },
+		},
+		InkMatteGrade = ColorCorrector {
+			Inputs = {
+				Input = Input { SourceOp = "LayoutMerge_14", Source = "Output", },
+				WheelSaturation1 = Input { Value = 0.92, },
+				MasterRGBLift = Input { Value = 0.032, },
+				MasterRGBGain = Input { Value = 0.96, },
+				MasterRGBContrast = Input { Value = 1.02, },
+				ColorRanges = Input {
+					Value = ColorCurves {
+						Curves = {
+							{ Points = { { 0, 1 }, { 0.4, 0.2 }, { 0.6, 0 }, { 1, 0 } } },
+							{ Points = { { 0, 0 }, { 0.4, 0 }, { 0.6, 0.2 }, { 1, 1 } } }
+						}
+					},
+				},
+			},
+			ViewInfo = OperatorInfo { Pos = { 120, 0 } },
+		},
+		InkFiberSoak = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "InkMatteGrade", Source = "Output", },
+				Foreground = Input { SourceOp = "PaperFiberGrain", Source = "Output", },
+				ApplyMode = Input { Value = FuID { "Multiply" }, },
+				Blend = Input { Value = 0.58, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 220, 0 } },
+		},
+		InkCreaseSoak = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "InkFiberSoak", Source = "Output", },
+				Foreground = Input { SourceOp = "PaperCreaseTexture", Source = "Output", },
+				ApplyMode = Input { Value = FuID { "Multiply" }, },
+				Blend = Input { Value = 0.45, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 320, 0 } },
+		},
+		FoldHMask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.5, 0.50 }, },
+				Width = Input { Value = 1.0, },
+				Height = Input { Value = 0.007, },
+				SoftEdge = Input { Value = 0.018, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 220, 120 } },
+		},
+		FoldHBG = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.30, },
+				TopLeftGreen = Input { Value = 0.29, },
+				TopLeftBlue = Input { Value = 0.27, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "FoldHMask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 320, 120 } },
+		},
+		CutRimMask = RectangleMask {
+			Inputs = {
+				Center = Input { Value = { 0.5, 0.5 }, },
+				Width = Input { Value = 0.996, },
+				Height = Input { Value = 0.996, },
+				Solid = Input { Value = 0, },
+				BorderWidth = Input { Value = 0.004, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 220, 190 } },
+		},
+		CutRimBG = Background {
+			Inputs = {
+				Width = Input { Value = 1600, },
+				Height = Input { Value = 2000, },
+				TopLeftRed = Input { Value = 0.24, },
+				TopLeftGreen = Input { Value = 0.235, },
+				TopLeftBlue = Input { Value = 0.22, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "CutRimMask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 320, 190 } },
+		},
+		PageFoldApplied = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "InkCreaseSoak", Source = "Output", },
+				Foreground = Input { SourceOp = "FoldHBG", Source = "Output", },
+				ApplyMode = Input { Value = FuID { "Multiply" }, },
+				Blend = Input { Value = 0.24, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 420, 0 } },
+		},
+		PrintedNewsprintPage = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "PageFoldApplied", Source = "Output", },
+				Foreground = Input { SourceOp = "CutRimBG", Source = "Output", },
+				Blend = Input { Value = 0.55, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 520, 0 } },
+		},
+		DarkTableNoise = FastNoise {
+			Inputs = {
+				Width = Input { Value = 1920, },
+				Height = Input { Value = 1080, },
+				Detail = Input { Value = 10, },
+				Contrast = Input { Value = 0.50, },
+				XScale = Input { Value = 22, },
+				Color1Red = Input { Value = 0.080, },
+				Color1Green = Input { Value = 0.082, },
+				Color1Blue = Input { Value = 0.085, },
+				Color1Alpha = Input { Value = 1, },
+				Color2Red = Input { Value = 0.024, },
+				Color2Green = Input { Value = 0.025, },
+				Color2Blue = Input { Value = 0.027, },
+				Color2Alpha = Input { Value = 1, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 520, -280 } },
+		},
+		TablePlane3D = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.18, },
+				["Transform3DOp.Scale.X"] = Input { Value = 12.0, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 12.0, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 12.0, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 0, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "DarkTableNoise", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -280 } },
+		},
+		StackSheet5 = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = -0.0780, },
+				["Transform3DOp.Translate.Y"] = Input { Value = -0.0360, },
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.1050, },
+				["Transform3DOp.Rotate.Z"] = Input { Value = -2.80, },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.290, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.290, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.290, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -220 } },
+		},
+		StackSheet4 = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = -0.0600, },
+				["Transform3DOp.Translate.Y"] = Input { Value = -0.0260, },
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.0820, },
+				["Transform3DOp.Rotate.Z"] = Input { Value = -2.00, },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.282, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.282, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.282, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -175 } },
+		},
+		StackSheet3 = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = -0.0440, },
+				["Transform3DOp.Translate.Y"] = Input { Value = -0.0180, },
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.0600, },
+				["Transform3DOp.Rotate.Z"] = Input { Value = -1.40, },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.274, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.274, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.274, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -130 } },
+		},
+		StackSheet2 = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = -0.0280, },
+				["Transform3DOp.Translate.Y"] = Input { Value = -0.0100, },
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.0380, },
+				["Transform3DOp.Rotate.Z"] = Input { Value = -0.80, },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.266, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.266, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.266, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -85 } },
+		},
+		StackSheet1 = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = -0.0140, },
+				["Transform3DOp.Translate.Y"] = Input { Value = -0.0040, },
+				["Transform3DOp.Translate.Z"] = Input { Value = -0.0180, },
+				["Transform3DOp.Rotate.Z"] = Input { Value = -0.30, },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.258, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.258, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.258, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PaperBaseCanvas", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, -40 } },
+		},
+		HeroPage3D = ImagePlane3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { Value = 0.0, },
+				["Transform3DOp.Translate.Y"] = Input { Value = 0.0, },
+				["Transform3DOp.Translate.Z"] = Input { SourceOp = "Page_TZ_Spline", Source = "Value", },
+				["Transform3DOp.Rotate.X"] = Input { Value = 0.0, },
+				["Transform3DOp.Rotate.Y"] = Input { Value = 0.0, },
+				["Transform3DOp.Rotate.Z"] = Input { SourceOp = "Page_RZ_Spline", Source = "Value", },
+				["Transform3DOp.Scale.X"] = Input { Value = 2.250, },
+				["Transform3DOp.Scale.Y"] = Input { Value = 2.250, },
+				["Transform3DOp.Scale.Z"] = Input { Value = 2.250, },
+				["SurfacePlaneInputs.SubdivisionWidth"] = Input { Value = 28, },
+				["SurfacePlaneInputs.SubdivisionHeight"] = Input { Value = 28, },
+				["MtlStdInputs.Specular.Intensity"] = Input { Value = 0.0, },
+				["SurfacePlaneInputs.Lighting.IsAffectedByLights"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowCaster"] = Input { Value = 1, },
+				["SurfacePlaneInputs.Lighting.IsShadowReceiver"] = Input { Value = 1, },
+				MaterialInput = Input { SourceOp = "PrintedNewsprintPage", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 660, 60 } },
+		},
+		HeroPageBend = Bender3D {
+			Inputs = {
+				Bender = Input { Value = 0, },
+				Amount = Input { SourceOp = "PageBend_Spline", Source = "Value", },
+				Axis = Input { Value = 1, },
+				Angle = Input { Value = 0, },
+				SceneInput = Input { SourceOp = "HeroPage3D", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 790, 60 } },
+		},
+		StudioDirLight = LightDirectional {
+			Inputs = {
+				["Transform3DOp.Rotate.X"] = Input { Value = -22.0, },
+				["Transform3DOp.Rotate.Y"] = Input { Value = 14.0, },
+				Red = Input { Value = 1.0, },
+				Green = Input { Value = 0.99, },
+				Blue = Input { Value = 0.97, },
+				Intensity = Input { Value = 0.30, },
+				["ShadowLightInputs3D.ShadowsEnabled"] = Input { Value = 1, },
+				["ShadowLightInputs3D.ShadowMapSize"] = Input { Value = 2048, },
+				["ShadowLightInputs3D.ShadowDensity"] = Input { Value = 0.50, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 790, 155 } },
+		},
+		FillAmbientLight = LightAmbient {
+			Inputs = {
+				Red = Input { Value = 0.99, },
+				Green = Input { Value = 0.99, },
+				Blue = Input { Value = 0.98, },
+				Intensity = Input { Value = 0.70, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 790, 225 } },
+		},
+		MainCamera3D = Camera3D {
+			Inputs = {
+				["Transform3DOp.Translate.X"] = Input { SourceOp = "Cam_TX_Spline", Source = "Value", },
+				["Transform3DOp.Translate.Y"] = Input { SourceOp = "Cam_TY_Spline", Source = "Value", },
+				["Transform3DOp.Translate.Z"] = Input { SourceOp = "Cam_TZ_Spline", Source = "Value", },
+				["Transform3DOp.Rotate.Z"] = Input { SourceOp = "Cam_RZ_Spline", Source = "Value", },
+				["Transform3DOp.UseTarget"] = Input { Value = 1, },
+				["Transform3DOp.Target.X"] = Input { SourceOp = "Tgt_TX_Spline", Source = "Value", },
+				["Transform3DOp.Target.Y"] = Input { SourceOp = "Tgt_TY_Spline", Source = "Value", },
+				["Transform3DOp.Target.Z"] = Input { SourceOp = "Tgt_TZ_Spline", Source = "Value", },
+				FLength = Input { Value = 32.0, },
+				PlaneOfFocus = Input { Value = 2.70, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 790, 305 } },
+		},
+		StageMerge3D = Merge3D {
+			Inputs = {
+				SceneInput1 = Input { SourceOp = "TablePlane3D", Source = "Output", },
+				SceneInput2 = Input { SourceOp = "StackSheet5", Source = "Output", },
+				SceneInput3 = Input { SourceOp = "StackSheet4", Source = "Output", },
+				SceneInput4 = Input { SourceOp = "StackSheet3", Source = "Output", },
+				SceneInput5 = Input { SourceOp = "StackSheet2", Source = "Output", },
+				SceneInput6 = Input { SourceOp = "StackSheet1", Source = "Output", },
+				SceneInput7 = Input { SourceOp = "HeroPageBend", Source = "Output", },
+				SceneInput8 = Input { SourceOp = "StudioDirLight", Source = "Output", },
+				SceneInput9 = Input { SourceOp = "FillAmbientLight", Source = "Output", },
+				SceneInput10 = Input { SourceOp = "MainCamera3D", Source = "Output", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 940, 60 } },
+		},
+		StageRenderer3D = Renderer3D {
+			Inputs = {
+				Width = Input { Value = 1920, },
+				Height = Input { Value = 1080, },
+				["Gamut.SLogVersion"] = Input { Value = FuID { "SLog2" }, },
+				SceneInput = Input { SourceOp = "StageMerge3D", Source = "Output", },
+				CameraSelector = Input { Value = FuID { "MainCamera3D" }, },
+				RendererType = Input { Value = FuID { "RendererOpenGL" }, },
+				["RendererOpenGL.LightingEnabled"] = Input { Value = 1, },
+				["RendererOpenGL.ShadowsEnabled"] = Input { Value = 1, },
+				["RendererOpenGL.Supersampling"] = Input { Value = 1, },
+				["RendererOpenGL.AccumQuality"] = Input { Value = 8, },
+				["RendererOpenGL.DoF"] = Input { Value = 1, },
+				["RendererOpenGL.DoFBlur"] = Input { Value = 0.006, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 1080, 60 } },
+		},
+		VignetteMask = EllipseMask {
+			Inputs = {
+				Center = Input { Value = { 0.5, 0.5 }, },
+				Width = Input { Value = 0.92, },
+				Height = Input { Value = 0.88, },
+				SoftEdge = Input { Value = 0.28, },
+				Invert = Input { Value = 1, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 1080, 185 } },
+		},
+		VignetteBG = Background {
+			Inputs = {
+				Width = Input { Value = 1920, },
+				Height = Input { Value = 1080, },
+				TopLeftRed = Input { Value = 0.0, },
+				TopLeftGreen = Input { Value = 0.0, },
+				TopLeftBlue = Input { Value = 0.0, },
+				TopLeftAlpha = Input { Value = 1, },
+				EffectMask = Input { SourceOp = "VignetteMask", Source = "Mask", },
+			},
+			ViewInfo = OperatorInfo { Pos = { 1210, 185 } },
+		},
+		FinalOutput = Merge {
+			Inputs = {
+				Background = Input { SourceOp = "StageRenderer3D", Source = "Output", },
+				Foreground = Input { SourceOp = "VignetteBG", Source = "Output", },
+				Blend = Input { Value = 0.55, },
+			},
+			ViewInfo = OperatorInfo { Pos = { 1260, 60 } },
+		},
+		Cam_TX_Spline = BezierSpline {
+			SplineColor = { Red = 95, Green = 195, Blue = 255 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { -0.45000, RH = { 19.000, -0.45000 }, Flags = { Smooth = true } },
+				[50] = { -0.15000, LH = { 31.000, -0.15000 }, RH = { 78.500, -0.15000 }, Flags = { Smooth = true } },
+				[125] = { 0.32000, LH = { 96.500, 0.32000 }, RH = { 134.500, 0.32000 }, Flags = { Smooth = true } },
+				[150] = { 0.65000, LH = { 144.500, 0.60050 }, Flags = { Smooth = true } },
+			}
+		},
+		Cam_TY_Spline = BezierSpline {
+			SplineColor = { Red = 95, Green = 195, Blue = 255 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.98000, RH = { 19.000, 0.98000 }, Flags = { Smooth = true } },
+				[50] = { 0.22000, LH = { 31.000, 0.22000 }, RH = { 78.500, 0.22000 }, Flags = { Smooth = true } },
+				[125] = { -0.05000, LH = { 96.500, -0.05000 }, Flags = { Smooth = true } },
+			}
+		},
+		Cam_TZ_Spline = BezierSpline {
+			SplineColor = { Red = 95, Green = 195, Blue = 255 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 2.90000, RH = { 19.000, 2.90000 }, Flags = { Smooth = true } },
+				[50] = { 2.45000, LH = { 31.000, 2.45000 }, RH = { 78.500, 2.45000 }, Flags = { Smooth = true } },
+				[125] = { 2.20000, LH = { 96.500, 2.20000 }, RH = { 134.500, 2.20000 }, Flags = { Smooth = true } },
+				[150] = { 2.95000, LH = { 144.500, 2.83750 }, Flags = { Smooth = true } },
+			}
+		},
+		Cam_RZ_Spline = BezierSpline {
+			SplineColor = { Red = 95, Green = 195, Blue = 255 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { -8.00000, RH = { 47.500, -8.00000 }, Flags = { Smooth = true } },
+				[125] = { 5.00000, LH = { 77.500, 5.00000 }, RH = { 134.500, 5.00000 }, Flags = { Smooth = true } },
+				[150] = { 11.00000, LH = { 144.500, 10.10000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tgt_TX_Spline = BezierSpline {
+			SplineColor = { Red = 120, Green = 240, Blue = 140 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { -0.06000, RH = { 47.500, -0.06000 }, Flags = { Smooth = true } },
+				[125] = { 0.14000, LH = { 77.500, 0.14000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tgt_TY_Spline = BezierSpline {
+			SplineColor = { Red = 120, Green = 240, Blue = 140 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.72000, RH = { 20.900, 0.72000 }, Flags = { Smooth = true } },
+				[55] = { 0.12000, LH = { 34.100, 0.12000 }, RH = { 81.600, 0.12000 }, Flags = { Smooth = true } },
+				[125] = { 0.04000, LH = { 98.400, 0.04000 }, Flags = { Smooth = true } },
+			}
+		},
+		Tgt_TZ_Spline = BezierSpline {
+			SplineColor = { Red = 120, Green = 240, Blue = 140 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.00000, Flags = { Linear = true } },
+			}
+		},
+		Page_TZ_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 165, Blue = 85 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 1.30000, RH = { 9.920, 1.30000 }, Flags = { Smooth = true } },
+				[16] = { 0.00000, LH = { 6.080, 0.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		Page_RZ_Spline = BezierSpline {
+			SplineColor = { Red = 255, Green = 165, Blue = 85 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 10.00000, RH = { 9.920, 10.00000 }, Flags = { Smooth = true } },
+				[16] = { 0.00000, LH = { 6.080, 0.00000 }, Flags = { Smooth = true } },
+			}
+		},
+		PageBend_Spline = BezierSpline {
+			SplineColor = { Red = 240, Green = 110, Blue = 220 },
+			CtrlWZoom = false,
+			KeyFrames = {
+				[0] = { 0.20000, RH = { 9.920, 0.20000 }, Flags = { Smooth = true } },
+				[16] = { 0.06000, LH = { 6.080, 0.06000 }, RH = { 45.480, 0.05700 }, Flags = { Smooth = true } },
+				[150] = { 0.04000, LH = { 99.080, 0.04000 }, Flags = { Smooth = true } },
+			}
+		},
+			},
+		},
+	},
+	ActiveTool = "NP04_Article_SideColumn"
+}

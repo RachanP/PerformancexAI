@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Silenced Voices — Stage Control</title>
+    <link rel="stylesheet" href="css/operator.css?v=60" />
+  </head>
+  <body>
+    <div class="studio-shell">
+      <!-- Top Studio Toolbar -->
+      <header class="toolbar">
+        <div class="toolbar-left">
+          <div class="app-brand">
+            <span class="brand-mark"></span>
+            <span class="brand-name">Silenced Voices</span>
+            <span class="brand-sep">/</span>
+            <span class="brand-role">แผงควบคุมเวที</span>
+          </div>
+          <div class="timer-group">
+            <span id="timer-display" class="timer-val">00:00</span>
+            <button id="timer-toggle-btn" class="btn-xs">เริ่ม</button>
+            <button id="timer-reset-btn" class="btn-xs">รีเซ็ต</button>
+          </div>
+          <div class="mode-tabs" role="tablist">
+            <button id="tab-live-btn" class="active" role="tab">คุมการแสดง</button>
+            <button id="tab-cal-btn" role="tab">ตั้งค่าพิกัด</button>
+          </div>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="status-chip">
+            <span id="backdrop-dot" class="dot err"></span>
+            <span id="backdrop-status">จอฉากหลัง: ยังไม่เชื่อมต่อ</span>
+          </div>
+          <button id="open-backdrop-btn" class="btn-primary btn-sm">เปิดจอฉากหลัง</button>
+        </div>
+      </header>
+
+      <!-- Main 3-Dock Workspace (Live Show Mode) -->
+      <main id="live-workspace" class="workspace">
+        <!-- LEFT DOCK: Cue List & Output Transition -->
+        <aside class="dock">
+          <section class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">คิวฉาก (Cue List)</h2>
+              <span id="cue-count-tag" class="meta-tag">4 คิว</span>
+            </div>
+
+            <div id="cue-list" class="cue-list"></div>
+
+            <div class="transport-bar" style="margin-top:auto;">
+              <button id="next-cue-btn" class="btn-primary">คิวถัดไป</button>
+              <button id="glitch-btn" class="btn-danger">Glitch</button>
+              <button id="blackout-btn" class="btn-amber blackout-btn">Blackout</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">ความสว่าง &amp; การเปลี่ยนฉาก</h2>
+            </div>
+
+            <div class="toggle-grid">
+              <button id="preshow-bgm-btn" class="btn-xs active">เพลง Q00: เปิด</button>
+              <button id="preshow-title-btn" class="btn-xs active">ชื่อ Q00: เปิด</button>
+              <button id="countdown-beep-btn" class="btn-xs active">เสียง SFX ข่าว: เปิด</button>
+            </div>
+
+            <div class="control-field">
+              <div class="field-label">
+                <span>ความสว่างจอฉากหลัง (Dimmer)</span>
+                <strong id="dimmer-val">100%</strong>
+              </div>
+              <input id="dimmer-slider" type="range" min="0" max="100" value="100" />
+            </div>
+
+            <div class="control-field">
+              <div class="field-label">
+                <span>วิธีตัดเข้าฉากต่อไป (Transition)</span>
+              </div>
+              <div class="segmented">
+                <button class="active" data-transition-mode="auto">อัตโนมัติ</button>
+                <button data-transition-mode="dip_hold">ตั้งกล้อง+5-1</button>
+                <button data-transition-mode="cut">ตัดทันที</button>
+              </div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- CENTER DOCK: Program & Camera Monitors + Projection & Tracking -->
+        <section class="dock">
+          <div class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">มอนิเตอร์ภาพและกล้อง</h2>
+              <span id="actor-summary" class="meta-tag">รอการเชื่อมต่อจอฉากหลัง</span>
+            </div>
+
+            <!-- Side-by-side 16:9 Program & Camera Monitors -->
+            <div class="monitor-grid">
+              <div class="monitor-col">
+                <div class="field-label">
+                  <span>ภาพที่กำลังออกจอ (Program)</span>
+                  <span id="monitor-scene-label" class="meta-tag">Q01</span>
+                </div>
+                <div id="operator-stage-map" class="monitor-box">
+                  <span class="tally-badge pgm">PGM</span>
+                  <img id="monitor-live-img" class="monitor-media" alt="Program Preview" />
+                  <video id="monitor-live-vid" class="monitor-media" muted playsinline></video>
+                  <div id="monitor-actors-layer"></div>
+                </div>
+              </div>
+
+              <div class="monitor-col">
+                <div class="field-label">
+                  <span>ภาพจากกล้อง (Camera)</span>
+                  <span id="cam-status-hint" class="meta-tag">รอสัญญาณ</span>
+                </div>
+                <div class="monitor-box" title="คลิกบนภาพกล้องเพื่อเลือกสีในโหมดจับสี">
+                  <span class="tally-badge">CAM</span>
+                  <video id="camera-feed-video" class="camera-feed-img" autoplay muted playsinline></video>
+                  <canvas id="camera-overlay-canvas" class="camera-overlay-canvas" width="400" height="225"></canvas>
+                  <div id="camera-placeholder" class="camera-placeholder">ยังไม่พบสัญญาณกล้อง</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Camera Input & ROI Mask -->
+            <div class="inline-row">
+              <select id="camera-device-select" title="เลือกกล้องที่เชื่อมต่อ">
+                <option value="">กล้องเริ่มต้น (อัตโนมัติ)</option>
+              </select>
+              <button id="refresh-cam-btn" class="btn-sm">รีเฟรชกล้อง</button>
+            </div>
+
+            <div class="control-field">
+              <div class="field-label">
+                <span>ตัดขอบด้านบน (ป้องกันกล้องจับภาพจากจอฉาย)</span>
+                <strong id="roi-top-val">0%</strong>
+              </div>
+              <input id="roi-top-slider" type="range" min="0" max="80" value="0" />
+            </div>
+
+            <!-- SECTION 1: Projection Calibration -->
+            <div class="sub-section">
+              <div class="sub-head">
+                <span>ปรับหน้าจอโปรเจกเตอร์ (Keystone &amp; Flip)</span>
+                <span class="meta-tag">4-Corner Homography</span>
+              </div>
+              <div class="toggle-grid">
+                <button id="toggle-keystone-btn" class="btn-sm">ปรับมุม Keystone</button>
+                <button id="reset-keystone-btn" class="btn-sm">รีเซ็ตมุม</button>
+                <button id="flip-x-btn" class="btn-sm">กลับซ้าย-ขวา</button>
+                <button id="flip-y-btn" class="btn-sm">กลับบน-ล่าง</button>
+              </div>
+            </div>
+
+            <!-- SECTION 2: Detection Model Selector -->
+            <div class="sub-section">
+              <div class="sub-head">
+                <span>โมเดลตรวจจับ (Detection Model)</span>
+                <span id="active-model-badge" class="meta-tag">ปิด (Off)</span>
+              </div>
+              <div class="segmented">
+                <button class="active" data-track-mode="off">ปิด (Off)</button>
+                <button data-track-mode="bodypose">จับตัว</button>
+                <button data-track-mode="handpose">จับมือ</button>
+                <button data-track-mode="motion">ขยับ</button>
+                <button data-track-mode="color" id="color-track-btn"><span id="color-swatch" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5014;margin-right:4px;vertical-align:middle;"></span>จับสี</button>
+                <button data-track-mode="mouse">เมาส์</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT DOCK: Video & Cut Control + Event Log -->
+        <aside class="dock">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">ควบคุมวิดีโอ &amp; ตัดสลับข่าว</h2>
+              <div class="status-chip" style="padding:2px 7px;">
+                <span id="video-status-dot" class="dot"></span>
+                <span id="video-status-text">พร้อมเล่น</span>
+              </div>
+            </div>
+
+            <div class="control-field">
+              <div class="field-label">
+                <span>ตำแหน่งวิดีโอ</span>
+                <strong id="video-time-label">00:00 / 00:00</strong>
+              </div>
+              <input id="video-seek-slider" type="range" min="0" max="100" step="0.1" value="0" />
+            </div>
+
+            <div class="video-btn-grid">
+              <button id="video-toggle-pause-btn" class="btn-primary btn-sm">หยุดค้าง (Freeze) [P]</button>
+              <button id="video-restart-btn" class="btn-sm">เริ่มใหม่ 00:00</button>
+            </div>
+
+            <div class="inline-row">
+              <button id="video-resume-frozen-btn" class="btn-sm" style="flex:1;" disabled>
+                กลับไปเล่นต่อเฟรมค้าง
+              </button>
+              <span id="frozen-time-badge" class="meta-tag">ยังไม่ค้าง</span>
+            </div>
+
+            <div class="sub-section" style="margin-top:2px;">
+              <div class="sub-head">
+                <span>จังหวะตัดสลับข่าว (Q02)</span>
+                <strong id="cut-rate-val" class="meta-tag">2.2 Hz</strong>
+              </div>
+              <div class="video-btn-grid">
+                <button id="cut-strobe-btn" class="btn-sm">ตัดสลับอัตโนมัติ</button>
+                <button id="cut-hold-btn" class="btn-amber btn-sm">กดค้างตัดดำ [X]</button>
+              </div>
+              <input id="cut-rate-slider" type="range" min="0.8" max="6.0" step="0.2" value="2.2" />
+            </div>
+          </section>
+
+          <section class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">บันทึกคิว (Event Log)</h2>
+              <span class="meta-tag">LIVE SHOW</span>
+            </div>
+            <div id="event-log-box" class="log-well"></div>
+          </section>
+        </aside>
+      </main>
+
+      <!-- Coordinate & Camera Calibration Workspace -->
+      <section id="cal-workspace" class="cal-workspace hidden">
+        <div class="dock">
+          <div class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">กำหนดกรอบพิกัดจากกล้อง (4-Corner Camera Mapping)</h2>
+              <span class="meta-tag">ลากมุม TL · TR · BR · BL ให้ตรงกับพื้นที่เวทีจริง</span>
+            </div>
+
+            <div class="cal-stage-wrap">
+              <div id="cal-canvas-box" class="cal-canvas-box">
+                <video id="cal-cam-video" class="cal-cam-img" autoplay muted playsinline></video>
+                <canvas id="cal-overlay-canvas" class="camera-overlay-canvas" width="640" height="360"></canvas>
+                <div id="cal-cam-placeholder" class="camera-placeholder" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+                  เปิดจอฉากหลังเพื่อรับสัญญาณกล้องสำหรับตั้งค่าพิกัด
+                </div>
+                <svg id="cal-svg" class="cal-svg"></svg>
+              </div>
+            </div>
+
+            <div class="inline-row" style="justify-content:space-between;">
+              <span class="meta-tag">เคล็ดลับ: คลิกเลือกมุมแล้วใช้ปุ่มลูกศรเพื่อขยับละเอียด (กด Shift ขยับเร็วขึ้น)</span>
+              <div class="inline-row">
+                <button id="cal-reset-quad-btn" class="btn-sm">รีเซ็ตกรอบเต็มภาพ</button>
+                <button id="cal-done-btn" class="btn-primary btn-sm">เสร็จสิ้นและกลับหน้าคุม</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="dock">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">ตำแหน่งที่แมปลงบนเวที (Stage Output)</h2>
+              <span id="cal-mapped-readout" class="meta-tag">X: --  Y: --</span>
+            </div>
+            <div id="cal-mapped-grid" class="mapped-grid-box"></div>
+          </section>
+
+          <section class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">ค่าพิกัด 4 มุม (Normalized %)</h2>
+              <button id="cal-clip-btn" class="btn-xs active">กรองเฉพาะในกรอบ: เปิด</button>
+            </div>
+
+            <div class="coord-table">
+              <div class="coord-cell"><span>TL</span><b id="coord-tl">0%, 0%</b></div>
+              <div class="coord-cell"><span>TR</span><b id="coord-tr">100%, 0%</b></div>
+              <div class="coord-cell"><span>BL</span><b id="coord-bl">0%, 100%</b></div>
+              <div class="coord-cell"><span>BR</span><b id="coord-br">100%, 100%</b></div>
+            </div>
+
+            <div class="sub-section" style="margin-top:4px;">
+              <div class="sub-head">
+                <span>ปรับมุมจอฉาย / โปรเจกเตอร์ (Projector Keystone)</span>
+              </div>
+              <div class="inline-row">
+                <button id="cal-keystone-btn" class="btn-sm" style="flex:1;">เปิดโหมดดึงมุมบนจอฉาย [C]</button>
+                <button id="cal-keystone-reset-btn" class="btn-sm">รีเซ็ต [R]</button>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </section>
+
+      <!-- Bottom Desktop Status Bar -->
+      <footer class="statusbar">
+        <div class="statusbar-hints">
+          <span><b>0–4</b> เปลี่ยนคิว</span>
+          <span><b>Space</b> คิวถัดไป</span>
+          <span><b>P</b> หยุดค้าง (Freeze)</span>
+          <span><b>X</b> กดค้างตัดดำ</span>
+          <span><b>G</b> Glitch</span>
+          <span><b>B</b> Blackout</span>
+          <span><b>C</b> Keystone</span>
+        </div>
+        <span id="footer-sync-info">พร้อมใช้งาน</span>
+      </footer>
+    </div>
+
+    <script src="js/config.js?v=60"></script>
+    <script src="js/operator.js?v=60"></script>
+  </body>
+</html>

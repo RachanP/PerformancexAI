@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Silenced Voices — Stage Backdrop</title>
+    <link rel="stylesheet" href="css/projection.css?v=60" />
+
+    <!-- p5.js + ml5.js v1 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+    <script src="https://unpkg.com/ml5@1/dist/ml5.min.js"></script>
+  </head>
+  <body>
+    <main id="stage-wrapper">
+      <div id="stage-container">
+        <!-- Media Backdrop Layer (Video / Image cues from SV_CONFIG.cues) -->
+        <div id="media-backdrop-layer"></div>
+      </div>
+    </main>
+
+    <!-- 4-Corner Keystone Calibration Overlay (Toggle: C) -->
+    <div id="keystone-overlay" aria-label="Backdrop 4-Corner Keystone Calibration">
+      <svg id="keystone-svg"></svg>
+      <div class="keystone-banner">
+        <strong>BACKDROP 4-CORNER KEYSTONE</strong><br />
+        ลากมุม <kbd>TL</kbd> <kbd>TR</kbd> <kbd>BR</kbd> <kbd>BL</kbd> หรือใช้ <kbd>Tab</kbd> + <kbd>ลูกศร</kbd> ·
+        <kbd>S</kbd> บันทึก · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd> / <kbd>Esc</kbd> ล็อก
+      </div>
+    </div>
+
+    <!-- Optional Debug HUD (Toggle: D) -->
+    <aside id="debug-hud">
+      <div class="hud-title">
+        <span>BACKDROP // STAGE HUD</span>
+        <span id="hud-fps">60 fps</span>
+      </div>
+      <div class="hud-row"><span class="hud-label">Cue [0-4/B]:</span><span class="hud-val" id="hud-scene">Q00</span></div>
+      <div class="hud-row"><span class="hud-label">Video:</span><span class="hud-val" id="hud-video">--</span></div>
+      <div class="hud-row"><span class="hud-label">Tracking [M]:</span><span class="hud-val" id="hud-mode">BODYPOSE</span></div>
+      <div class="hud-row"><span class="hud-label">Vision:</span><span class="hud-val" id="hud-model">Init...</span></div>
+      <div class="hud-row"><span class="hud-label">Actors:</span><span class="hud-val" id="hud-actors">0</span></div>
+      <div class="hud-row"><span class="hud-label">Flip [X/Y]:</span><span class="hud-val" id="hud-flip">X:ON Y:OFF</span></div>
+      <canvas id="debug-video-canvas" width="286" height="161"></canvas>
+    </aside>
+
+    <div id="cue-toast"></div>
+
+    <!-- Core Stage Modules -->
+    <script src="js/config.js?v=60"></script>
+    <script src="js/keystone.js?v=60"></script>
+    <script src="js/tracking.js?v=60"></script>
+    <script src="js/backdrop-sketch.js?v=60"></script>
+  </body>
+</html>

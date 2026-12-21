@@ -858,3 +858,58 @@ select:focus {
 .coord-cell b {
   color: var(--text-primary);
 }
+
+/* Smooth scrolling for 13-cue show list */
+.cue-list {
+  overflow-y: auto;
+  max-height: calc(100vh - 340px);
+  padding-right: 2px;
+}
+
+/* Compact Q07 Face Mapping mini sliders & Multi-Zone Mapping Editor */
+.face-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.face-mini-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.zone-editor-box {
+  background: radial-gradient(circle at 50% 45%, #0e1624 0%, #05080f 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.zone-handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: rgba(8, 12, 20, 0.92);
+  border: 2px solid #38bdf8;
+  color: #38bdf8;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+  z-index: 6;
+}
+
+.zone-handle.selected {
+  background: #ffffff;
+  color: #090d16 !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+}

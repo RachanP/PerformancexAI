@@ -57,6 +57,7 @@
   const videoSeekSlider = document.getElementById("video-seek-slider");
   const videoTogglePauseBtn = document.getElementById("video-toggle-pause-btn");
   const videoRestartBtn = document.getElementById("video-restart-btn");
+  const videoLiveZoomBtn = document.getElementById("video-live-zoom-btn");
   const videoResumeFrozenBtn = document.getElementById("video-resume-frozen-btn");
   const frozenTimeBadge = document.getElementById("frozen-time-badge");
   const cutStrobeBtn = document.getElementById("cut-strobe-btn");
@@ -64,11 +65,55 @@
   const cutRateSlider = document.getElementById("cut-rate-slider");
   const cutRateVal = document.getElementById("cut-rate-val");
 
-  // Workspace tabs & 4-Corner Camera Calibration DOM
+  // Workspace tabs, Multi-Zone Editor & 4-Corner Camera Calibration DOM
   const tabLiveBtn = document.getElementById("tab-live-btn");
+  const tabZonesBtn = document.getElementById("tab-zones-btn");
   const tabCalBtn = document.getElementById("tab-cal-btn");
   const liveWorkspace = document.getElementById("live-workspace");
+  const zonesWorkspace = document.getElementById("zones-workspace");
   const calWorkspace = document.getElementById("cal-workspace");
+
+  // Multi-Zone Editor DOM & state
+  const zoneEditorBox = document.getElementById("zone-editor-box");
+  const zoneEditorSvg = document.getElementById("zone-editor-svg");
+  const zonePresetBadge = document.getElementById("zone-preset-badge");
+  const zoneActiveTag = document.getElementById("zone-active-tag");
+  const toggleTestGridBtn = document.getElementById("toggle-test-grid-btn");
+  const zonesTestGridBtn = document.getElementById("zones-test-grid-btn");
+  const zonesProjOverlayBtn = document.getElementById("zones-proj-overlay-btn");
+  const zoneEnBtns = {
+    center: document.getElementById("zone-en-center"),
+    left: document.getElementById("zone-en-left"),
+    right: document.getElementById("zone-en-right"),
+    platform: document.getElementById("zone-en-platform")
+  };
+
+  // Live Scene Controls (Q04..Q12)
+  const tensionSlider = document.getElementById("tension-slider");
+  const tensionVal = document.getElementById("tension-val");
+  const tensionBadge = document.getElementById("tension-badge");
+  const waterSafeBtn = document.getElementById("water-safe-btn");
+  const faceGuideBtn = document.getElementById("face-guide-btn");
+  const faceXSlider = document.getElementById("face-x-slider");
+  const faceYSlider = document.getElementById("face-y-slider");
+  const faceScaleSlider = document.getElementById("face-scale-slider");
+
+  const ZONE_IDS = ["center", "left", "right", "platform"];
+  const ZONE_COLORS = { center: "#38bdf8", left: "#22c55e", right: "#f43f5e", platform: "#f59e0b" };
+  const ZONE_LABELS = { center: "CENTER", left: "LEFT WING", right: "RIGHT WING", platform: "PLATFORM" };
+  let zoneState = JSON.parse(
+    JSON.stringify({
+      preset: "pearly_3zone",
+      activeZoneId: "center",
+      editMode: "corners",
+      zones: CFG.zonePresets?.pearly_3zone?.zones || {}
+    })
+  );
+  let zoneHandleEls = [];
+  let zoneDragging = null; // { zoneId, mode, idx }
+  let zoneSelectedIdx = 0;
+  let liveWaterSafe = false;
+  let liveFaceGuide = true;
   const calCanvasBox = document.getElementById("cal-canvas-box");
   const calCamVideo = document.getElementById("cal-cam-video");
   const calOverlayCanvas = document.getElementById("cal-overlay-canvas");
@@ -206,12 +251,17 @@
   // =========================================================================
   function setActiveTab(tabName) {
     activeTab = tabName;
+    const isLive = tabName === "live";
+    const isZones = tabName === "zones";
     const isCal = tabName === "cal";
-    liveWorkspace.classList.toggle("hidden", isCal);
+    liveWorkspace.classList.toggle("hidden", !isLive);
+    if (zonesWorkspace) zonesWorkspace.classList.toggle("hidden", !isZones);
     calWorkspace.classList.toggle("hidden", !isCal);
-    tabLiveBtn.classList.toggle("active", !isCal);
+    tabLiveBtn.classList.toggle("active", isLive);
+    if (tabZonesBtn) tabZonesBtn.classList.toggle("active", isZones);
     tabCalBtn.classList.toggle("active", isCal);
     if (isCal) renderCalOverlay();
+    if (isZones) renderZoneEditor();
   }
 
   function persistCameraQuadLocally() {
@@ -236,7 +286,283 @@
   } catch (_) {}
 
   tabLiveBtn.addEventListener("click", () => setActiveTab("live"));
+  if (tabZonesBtn) tabZonesBtn.addEventListener("click", () => setActiveTab("zones"));
   tabCalBtn.addEventListener("click", () => setActiveTab("cal"));
+  document.getElementById("open-zones-tab-btn")?.addEventListener("click", () => setActiveTab("zones"));
+  document.getElementById("zones-done-btn")?.addEventListener("click", () => setActiveTab("live"));
+
+  // =========================================================================
+  // MULTI-ZONE PROJECTION MAPPING STUDIO (OPERATOR WIREFRAME EDITOR)
+  // =========================================================================
+  function bilerpQuad(corners, u, v) {
+    const topX = corners[0].x + (corners[1].x - corners[0].x) * u;
+    const topY = corners[0].y + (corners[1].y - corners[0].y) * u;
+    const botX = corners[3].x + (corners[2].x - corners[3].x) * u;
+    const botY = corners[3].y + (corners[2].y - corners[3].y) * u;
+    return { x: topX + (botX - topX) * v, y: topY + (botY - topY) * v };
+  }
+
+  function screenToZoneLocalApprox(corners, sx, sy) {
+    // Bounding-box inverse approximation for smooth Operator-side mask dragging
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const u = Math.max(0, Math.min(1, (sx - minX) / Math.max(1e-4, maxX - minX)));
+    const v = Math.max(0, Math.min(1, (sy - minY) / Math.max(1e-4, maxY - minY)));
+    return { x: u, y: v };
+  }
+
+  function syncZoneButtonsUI() {
+    if (zonePresetBadge) {
+      const pName = CFG.zonePresets?.[zoneState.preset]?.name;
+      zonePresetBadge.textContent = pName || "แบบ 2 · ปีกซ้าย-ขวา";
+    }
+    if (zoneActiveTag) zoneActiveTag.textContent = ZONE_LABELS[zoneState.activeZoneId] || "CENTER";
+    document.querySelectorAll("[data-select-zone]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.selectZone === zoneState.activeZoneId);
+    });
+    document.querySelectorAll("[data-zone-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.zoneMode === zoneState.editMode);
+    });
+    document.querySelectorAll("[data-quick-preset]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.quickPreset === zoneState.preset);
+    });
+    document.getElementById("preset-pearly-btn")?.classList.toggle("btn-primary", zoneState.preset === "pearly_3zone");
+    document.getElementById("preset-raised-btn")?.classList.toggle("btn-primary", zoneState.preset === "raised_stage");
+    document.getElementById("preset-hybrid-btn")?.classList.toggle("btn-primary", zoneState.preset === "hybrid_stage");
+    document.getElementById("preset-single-btn")?.classList.toggle("btn-primary", zoneState.preset === "single_full");
+
+    for (const zid of ZONE_IDS) {
+      const btn = zoneEnBtns[zid];
+      const z = zoneState.zones?.[zid];
+      if (!btn || !z) continue;
+      const lbl = zid === "center" ? "Center" : zid === "left" ? "ปีกซ้าย" : zid === "right" ? "ปีกขวา" : "แท่นยกพื้น";
+      btn.classList.toggle("active", Boolean(z.enabled));
+      btn.textContent = `${lbl}: ${z.enabled ? "เปิด" : "ปิด"}`;
+    }
+  }
+
+  function renderZoneEditor() {
+    if (!zoneEditorBox || !zoneEditorSvg || !zoneState.zones) return;
+    syncZoneButtonsUI();
+
+    const rect = zoneEditorBox.getBoundingClientRect();
+    const w = rect.width || 640;
+    const h = rect.height || 360;
+
+    let markup = "";
+    for (const zid of ZONE_IDS) {
+      const z = zoneState.zones[zid];
+      if (!z || !Array.isArray(z.corners)) continue;
+      const col = ZONE_COLORS[zid] || "#38bdf8";
+      const isAct = zid === zoneState.activeZoneId;
+      const pts = z.corners.map((c) => [c.x * w, c.y * h]);
+      const ptsStr = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      markup += `<polygon data-zpick="${zid}" points="${ptsStr}" fill="${col}" fill-opacity="${!z.enabled ? 0.03 : isAct ? 0.16 : 0.06}" stroke="${col}" stroke-opacity="${!z.enabled ? 0.25 : isAct ? 0.98 : 0.48}" stroke-width="${isAct ? 2.4 : 1.3}" stroke-dasharray="${isAct ? "" : "5 4"}" style="pointer-events:auto;cursor:pointer;" />`;
+
+      if (Array.isArray(z.mask) && z.mask.length >= 3) {
+        const mPts = z.mask.map((p) => {
+          const mapped = bilerpQuad(z.corners, p.x, p.y);
+          return [mapped.x * w, mapped.y * h];
+        });
+        const mStr = mPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        markup += `<polygon points="${mStr}" fill="none" stroke="${isAct && zoneState.editMode === "mask" ? "#facc15" : col}" stroke-opacity="${isAct ? 0.9 : 0.4}" stroke-width="${isAct && zoneState.editMode === "mask" ? 2.4 : 1.1}" stroke-dasharray="4 3" style="pointer-events:none;" />`;
+      }
+
+      const cx = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4;
+      const cy = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
+      markup += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" fill="${col}" fill-opacity="${z.enabled ? 0.95 : 0.4}" font-size="11" font-family="monospace" font-weight="700" text-anchor="middle" dominant-baseline="middle" style="pointer-events:none;">${ZONE_LABELS[zid]}${z.enabled ? "" : " (OFF)"}</text>`;
+    }
+
+    zoneEditorSvg.innerHTML = markup;
+    zoneEditorSvg.querySelectorAll("polygon[data-zpick]").forEach((poly) => {
+      poly.addEventListener("pointerdown", (ev) => {
+        const zid = poly.getAttribute("data-zpick");
+        if (zid && zid !== zoneState.activeZoneId) {
+          ev.stopPropagation();
+          zoneState.activeZoneId = zid;
+          zoneSelectedIdx = 0;
+          send({ type: "SET_ACTIVE_ZONE", zoneId: zid });
+          renderZoneEditor();
+        }
+      });
+    });
+
+    // Rebuild draggable handles for active zone
+    for (const hEl of zoneHandleEls) hEl.remove();
+    zoneHandleEls = [];
+
+    const activeZ = zoneState.zones[zoneState.activeZoneId];
+    if (!activeZ) return;
+    const isMask = zoneState.editMode === "mask";
+    const list = isMask ? activeZ.mask : activeZ.corners;
+    const col = isMask ? "#facc15" : ZONE_COLORS[zoneState.activeZoneId] || "#38bdf8";
+
+    list.forEach((pt, idx) => {
+      const el = document.createElement("div");
+      el.className = "zone-handle" + (idx === zoneSelectedIdx ? " selected" : "");
+      el.textContent = isMask ? `M${idx + 1}` : CAL_LABELS[idx];
+      el.style.borderColor = col;
+      el.style.color = col;
+
+      const pos = isMask ? bilerpQuad(activeZ.corners, pt.x, pt.y) : pt;
+      el.style.left = `${(pos.x * 100).toFixed(2)}%`;
+      el.style.top = `${(pos.y * 100).toFixed(2)}%`;
+
+      el.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation();
+        zoneDragging = { zoneId: zoneState.activeZoneId, mode: zoneState.editMode, idx };
+        zoneSelectedIdx = idx;
+        el.setPointerCapture(ev.pointerId);
+        renderZoneEditor();
+      });
+
+      el.addEventListener("pointermove", (ev) => {
+        if (!zoneDragging || zoneDragging.idx !== idx || zoneDragging.zoneId !== zoneState.activeZoneId) return;
+        const r = zoneEditorBox.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const nx = Math.max(-0.15, Math.min(1.15, (ev.clientX - r.left) / r.width));
+        const ny = Math.max(-0.15, Math.min(1.15, (ev.clientY - r.top) / r.height));
+        if (zoneDragging.mode === "corners") {
+          activeZ.corners[idx] = { x: nx, y: ny };
+          send({ type: "SET_ZONE_CORNERS", zoneId: zoneState.activeZoneId, corners: activeZ.corners });
+        } else {
+          activeZ.mask[idx] = screenToZoneLocalApprox(activeZ.corners, nx, ny);
+          send({ type: "SET_ZONE_MASK", zoneId: zoneState.activeZoneId, mask: activeZ.mask });
+        }
+        renderZoneEditor();
+      });
+
+      const endDrag = () => {
+        if (zoneDragging && zoneDragging.idx === idx) {
+          zoneDragging = null;
+        }
+      };
+      el.addEventListener("pointerup", endDrag);
+      el.addEventListener("pointercancel", endDrag);
+
+      zoneEditorBox.appendChild(el);
+      zoneHandleEls.push(el);
+    });
+  }
+
+  // Wire Multi-Zone Studio Controls
+  document.querySelectorAll("[data-quick-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      send({ type: "SET_ZONE_PRESET", preset: btn.dataset.quickPreset });
+    });
+  });
+  document.getElementById("preset-pearly-btn")?.addEventListener("click", () => {
+    send({ type: "SET_ZONE_PRESET", preset: "pearly_3zone" });
+  });
+  document.getElementById("preset-raised-btn")?.addEventListener("click", () => {
+    send({ type: "SET_ZONE_PRESET", preset: "raised_stage" });
+  });
+  document.getElementById("preset-hybrid-btn")?.addEventListener("click", () => {
+    send({ type: "SET_ZONE_PRESET", preset: "hybrid_stage" });
+  });
+  document.getElementById("preset-single-btn")?.addEventListener("click", () => {
+    send({ type: "SET_ZONE_PRESET", preset: "single_full" });
+  });
+  toggleTestGridBtn?.addEventListener("click", () => send({ type: "TOGGLE_TEST_GRID" }));
+  zonesTestGridBtn?.addEventListener("click", () => send({ type: "TOGGLE_TEST_GRID" }));
+  zonesProjOverlayBtn?.addEventListener("click", () => send({ type: "TOGGLE_CALIBRATION" }));
+
+  document.querySelectorAll("[data-select-zone]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      zoneState.activeZoneId = btn.dataset.selectZone;
+      zoneSelectedIdx = 0;
+      send({ type: "SET_ACTIVE_ZONE", zoneId: zoneState.activeZoneId });
+      renderZoneEditor();
+    });
+  });
+
+  document.querySelectorAll("[data-zone-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      zoneState.editMode = btn.dataset.zoneMode;
+      zoneSelectedIdx = 0;
+      send({ type: "SET_ZONE_EDIT_MODE", mode: zoneState.editMode });
+      renderZoneEditor();
+    });
+  });
+
+  for (const zid of ZONE_IDS) {
+    zoneEnBtns[zid]?.addEventListener("click", () => {
+      const z = zoneState.zones?.[zid];
+      const next = !(z?.enabled ?? true);
+      if (z) z.enabled = next;
+      send({ type: "SET_ZONE_ENABLED", zoneId: zid, enabled: next });
+      syncZoneButtonsUI();
+      if (activeTab === "zones") renderZoneEditor();
+    });
+  }
+
+  document.getElementById("zone-reset-active-btn")?.addEventListener("click", () => {
+    send({ type: "RESET_ACTIVE_ZONE" });
+  });
+  document.getElementById("zone-reset-all-btn")?.addEventListener("click", () => {
+    send({ type: "RESET_KEYSTONE" });
+  });
+
+  // Export / Import Mapping JSON for safe on-stage backup
+  document.getElementById("zones-export-btn")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(zoneState, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `silenced_voices_mapping_${zoneState.preset || "custom"}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  const zonesImportInput = document.getElementById("zones-import-input");
+  document.getElementById("zones-import-btn")?.addEventListener("click", () => zonesImportInput?.click());
+  zonesImportInput?.addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"));
+        send({ type: "IMPORT_ZONE_STATE", state: parsed });
+      } catch (_) {}
+    };
+    reader.readAsText(file);
+    zonesImportInput.value = "";
+  });
+
+  // Live Scene Controls (Q04..Q12)
+  function applyTensionPct(pct) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (tensionSlider) tensionSlider.value = String(clamped);
+    if (tensionVal) tensionVal.textContent = `${clamped}%`;
+    if (tensionBadge) tensionBadge.textContent = `${clamped}%`;
+    send({ type: "SET_SCENE_TENSION", value: clamped / 100 });
+  }
+  tensionSlider?.addEventListener("input", () => applyTensionPct(Number(tensionSlider.value)));
+  document.querySelectorAll("[data-tension-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => applyTensionPct(Number(btn.dataset.tensionPreset)));
+  });
+
+  waterSafeBtn?.addEventListener("click", () => {
+    liveWaterSafe = !liveWaterSafe;
+    send({ type: "SET_WATER_SAFE", value: liveWaterSafe });
+  });
+
+  faceGuideBtn?.addEventListener("click", () => {
+    liveFaceGuide = !liveFaceGuide;
+    send({ type: "SET_FACE_SPOT", patch: { showGuide: liveFaceGuide } });
+  });
+  faceXSlider?.addEventListener("input", () => {
+    send({ type: "SET_FACE_SPOT", patch: { x: Number(faceXSlider.value) / 100 } });
+  });
+  faceYSlider?.addEventListener("input", () => {
+    send({ type: "SET_FACE_SPOT", patch: { y: Number(faceYSlider.value) / 100 } });
+  });
+  faceScaleSlider?.addEventListener("input", () => {
+    send({ type: "SET_FACE_SPOT", patch: { scale: Number(faceScaleSlider.value) / 100 } });
+  });
   document.getElementById("cal-done-btn").addEventListener("click", () => {
     persistCameraQuadLocally();
     send({ type: "SET_CAMERA_QUAD", quad: calQuad });
@@ -328,6 +654,7 @@
   buildCalHandles();
   window.addEventListener("resize", () => {
     if (activeTab === "cal") renderCalOverlay();
+    if (activeTab === "zones") renderZoneEditor();
   });
 
   document.getElementById("cal-reset-quad-btn").addEventListener("click", () => {
@@ -394,6 +721,7 @@
   // Video Controls
   videoTogglePauseBtn.addEventListener("click", () => send({ type: "VIDEO_TOGGLE_PAUSE" }));
   videoRestartBtn.addEventListener("click", () => send({ type: "VIDEO_RESTART" }));
+  videoLiveZoomBtn?.addEventListener("click", () => send({ type: "TRIGGER_LIVE_ZOOM" }));
   videoResumeFrozenBtn.addEventListener("click", () => send({ type: "VIDEO_RESUME_FROZEN" }));
 
   videoSeekSlider.addEventListener("pointerdown", () => { isDraggingSeek = true; });
@@ -487,6 +815,8 @@
       fireNextCue();
     } else if (ev.key === "p" || ev.key === "P") {
       send({ type: "VIDEO_TOGGLE_PAUSE" });
+    } else if (ev.key === "z" || ev.key === "Z") {
+      send({ type: "TRIGGER_LIVE_ZOOM" });
     } else if (ev.key === "x" || ev.key === "X") {
       if (!ev.repeat) setCutHold(true);
     } else if (ev.key === "b" || ev.key === "B") {
@@ -688,8 +1018,46 @@
     updateLocalCueHighlight();
 
     document.getElementById("toggle-keystone-btn").classList.toggle("active", Boolean(s.calibrationActive));
+    zonesProjOverlayBtn?.classList.toggle("active", Boolean(s.calibrationActive));
+
+    if (s.zoneState && !zoneDragging) {
+      zoneState = s.zoneState;
+      syncZoneButtonsUI();
+      if (activeTab === "zones") renderZoneEditor();
+    }
 
     if (s.fx) {
+      toggleTestGridBtn?.classList.toggle("active", Boolean(s.fx.showTestGrid));
+      zonesTestGridBtn?.classList.toggle("active", Boolean(s.fx.showTestGrid));
+      if (typeof s.fx.sceneTension === "number" && document.activeElement !== tensionSlider) {
+        const tp = Math.round(s.fx.sceneTension * 100);
+        if (tensionSlider) tensionSlider.value = String(tp);
+        if (tensionVal) tensionVal.textContent = `${tp}%`;
+        if (tensionBadge) tensionBadge.textContent = `${tp}%`;
+      }
+      if (typeof s.fx.waterSafe === "boolean" && waterSafeBtn) {
+        liveWaterSafe = s.fx.waterSafe;
+        waterSafeBtn.classList.toggle("active", liveWaterSafe);
+        waterSafeBtn.textContent = liveWaterSafe
+          ? "Q06 ตรวจน้ำ: ✓ NOT DETECTED (ปลอม)"
+          : "Q06 ตรวจน้ำ: กำลังสแกน...";
+      }
+      if (s.fx.faceSpot) {
+        liveFaceGuide = Boolean(s.fx.faceSpot.showGuide);
+        if (faceGuideBtn) {
+          faceGuideBtn.classList.toggle("active", liveFaceGuide);
+          faceGuideBtn.textContent = liveFaceGuide ? "เส้นเล็ง Q07: เปิด" : "เส้นเล็ง Q07: ปิด";
+        }
+        if (faceXSlider && document.activeElement !== faceXSlider) {
+          faceXSlider.value = String(Math.round((s.fx.faceSpot.x ?? 0.5) * 100));
+        }
+        if (faceYSlider && document.activeElement !== faceYSlider) {
+          faceYSlider.value = String(Math.round((s.fx.faceSpot.y ?? 0.48) * 100));
+        }
+        if (faceScaleSlider && document.activeElement !== faceScaleSlider) {
+          faceScaleSlider.value = String(Math.round((s.fx.faceSpot.scale ?? 1.0) * 100));
+        }
+      }
       document.querySelectorAll("[data-transition-mode]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.transitionMode === s.fx.transitionMode);
       });
@@ -770,6 +1138,15 @@
       videoTogglePauseBtn.disabled = true;
       videoRestartBtn.disabled = true;
       videoSeekSlider.disabled = true;
+    }
+
+    if (videoLiveZoomBtn) {
+      videoLiveZoomBtn.classList.toggle("active", Boolean(s.liveBroadcastActive || s.liveZoomRunning));
+      videoLiveZoomBtn.textContent = s.liveZoomRunning
+        ? "กำลังซูมเข้าไลฟ์สด..."
+        : s.liveBroadcastActive
+        ? "อยู่ในช่องข่าวไลฟ์สดแล้ว (กด Z ซ้ำ)"
+        : "ซูมเข้าข่าวไลฟ์สด [Z]";
     }
 
     if (v && v.frozenTime !== null && v.frozenTime !== undefined) {

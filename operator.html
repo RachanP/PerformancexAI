@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Control</title>
-    <link rel="stylesheet" href="css/operator.css?v=60" />
+    <link rel="stylesheet" href="css/operator.css?v=70" />
   </head>
   <body>
     <div class="studio-shell">
@@ -24,7 +24,8 @@
           </div>
           <div class="mode-tabs" role="tablist">
             <button id="tab-live-btn" class="active" role="tab">คุมการแสดง</button>
-            <button id="tab-cal-btn" role="tab">ตั้งค่าพิกัด</button>
+            <button id="tab-zones-btn" role="tab">ตั้งค่าโซนฉาย</button>
+            <button id="tab-cal-btn" role="tab">ตั้งค่าพิกัดกล้อง</button>
           </div>
         </div>
 
@@ -141,17 +142,25 @@
               <input id="roi-top-slider" type="range" min="0" max="80" value="0" />
             </div>
 
-            <!-- SECTION 1: Projection Calibration -->
+            <!-- SECTION 1: Multi-Zone Projection Quick Controls -->
             <div class="sub-section">
               <div class="sub-head">
-                <span>ปรับหน้าจอโปรเจกเตอร์ (Keystone &amp; Flip)</span>
-                <span class="meta-tag">4-Corner Homography</span>
+                <span>โปรเจกเตอร์ตัวที่ 1 (สลับผังเวทีเทียบสด)</span>
+                <span id="zone-preset-badge" class="meta-tag">แบบ 2 · ปีกซ้าย-ขวา</span>
+              </div>
+              <div class="segmented" style="margin-bottom:5px;">
+                <button class="active" data-quick-preset="pearly_3zone">แบบ 2: ปีกซ้าย-ขวา</button>
+                <button data-quick-preset="raised_stage">แบบ 1: ยกพื้นแท่นกลาง</button>
+                <button data-quick-preset="hybrid_stage">ผสม Hybrid</button>
+                <button data-quick-preset="single_full">เต็มจอ 100%</button>
               </div>
               <div class="toggle-grid">
-                <button id="toggle-keystone-btn" class="btn-sm">ปรับมุม Keystone</button>
-                <button id="reset-keystone-btn" class="btn-sm">รีเซ็ตมุม</button>
+                <button id="toggle-keystone-btn" class="btn-sm">ดึงมุมบนจอ [C]</button>
+                <button id="toggle-test-grid-btn" class="btn-sm">Test Grid</button>
+                <button id="reset-keystone-btn" class="btn-sm">รีเซ็ตโซน</button>
                 <button id="flip-x-btn" class="btn-sm">กลับซ้าย-ขวา</button>
                 <button id="flip-y-btn" class="btn-sm">กลับบน-ล่าง</button>
+                <button id="open-zones-tab-btn" class="btn-sm">แก้โซนละเอียด</button>
               </div>
             </div>
 
@@ -198,6 +207,12 @@
             </div>
 
             <div class="inline-row">
+              <button id="video-live-zoom-btn" class="btn-amber btn-sm" style="flex:1;">
+                ซูมเข้าข่าวไลฟ์สด [Z]
+              </button>
+            </div>
+
+            <div class="inline-row">
               <button id="video-resume-frozen-btn" class="btn-sm" style="flex:1;" disabled>
                 กลับไปเล่นต่อเฟรมค้าง
               </button>
@@ -217,6 +232,38 @@
             </div>
           </section>
 
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">คุมเอฟเฟกต์ฉากสด (Q04–Q12)</h2>
+              <span id="tension-badge" class="meta-tag">32%</span>
+            </div>
+
+            <div class="control-field">
+              <div class="field-label">
+                <span>ความเครียด / จับเท็จ / หลอดลด (Q04·05·09·12)</span>
+                <strong id="tension-val">32%</strong>
+              </div>
+              <input id="tension-slider" type="range" min="0" max="100" value="32" />
+            </div>
+
+            <div class="segmented" style="margin-bottom:4px;">
+              <button data-tension-preset="25">ปกติ 25%</button>
+              <button data-tension-preset="68">กดดัน 68%</button>
+              <button data-tension-preset="92">พีค/โกหก 92%</button>
+            </div>
+
+            <div class="inline-row">
+              <button id="water-safe-btn" class="btn-sm" style="flex:1;">Q06 ตรวจน้ำ: กำลังสแกน...</button>
+              <button id="face-guide-btn" class="btn-xs active">เส้นเล็ง Q07: เปิด</button>
+            </div>
+
+            <div class="face-mini-grid">
+              <label>Q07 X <input id="face-x-slider" type="range" min="15" max="85" value="50" /></label>
+              <label>Q07 Y <input id="face-y-slider" type="range" min="15" max="85" value="48" /></label>
+              <label>ขนาด <input id="face-scale-slider" type="range" min="40" max="220" value="100" /></label>
+            </div>
+          </section>
+
           <section class="panel grow">
             <div class="panel-header">
               <h2 class="panel-title">บันทึกคิว (Event Log)</h2>
@@ -226,6 +273,88 @@
           </section>
         </aside>
       </main>
+
+      <!-- Multi-Zone Projection Mapping Workspace (Projector #1) -->
+      <section id="zones-workspace" class="cal-workspace hidden">
+        <div class="dock">
+          <div class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">ตั้งค่าโซนฉายโปรเจกเตอร์ตัวที่ 1 (Multi-Zone Mapping &amp; Mask)</h2>
+              <span class="meta-tag">ลากมุม/จุดตัดขอบผ้าได้สดจากหน้านี้ หรือกด C บนจอโปรเจกเตอร์</span>
+            </div>
+
+            <div class="cal-stage-wrap">
+              <div id="zone-editor-box" class="cal-canvas-box zone-editor-box">
+                <svg id="zone-editor-svg" class="cal-svg"></svg>
+              </div>
+            </div>
+
+            <div class="inline-row" style="justify-content:space-between;">
+              <span class="meta-tag">คลิกกรอบสีเพื่อสลับโซน: ฟ้า = ฉากหลัง · เขียว = ปีกซ้าย · แดง = ปีกขวา · ส้ม = แท่นยกพื้น · เหลือง = ตัดขอบ Mask</span>
+              <div class="inline-row">
+                <button id="zones-export-btn" class="btn-sm">Export JSON</button>
+                <button id="zones-import-btn" class="btn-sm">Import JSON</button>
+                <input id="zones-import-input" type="file" accept=".json,application/json" style="display:none;" />
+                <button id="zones-done-btn" class="btn-primary btn-sm">กลับหน้าคุมการแสดง</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="dock">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">ผังเวที (Stage Presets · เทียบสด)</h2>
+            </div>
+            <div class="video-btn-grid">
+              <button id="preset-pearly-btn" class="btn-primary btn-sm">แบบ 2: ปีกซ้าย-ขวา</button>
+              <button id="preset-raised-btn" class="btn-sm">แบบ 1: ยกพื้นแท่นกลาง</button>
+            </div>
+            <div class="video-btn-grid" style="margin-top:4px;">
+              <button id="preset-hybrid-btn" class="btn-sm">แบบผสม Hybrid</button>
+              <button id="preset-single-btn" class="btn-sm">เต็มจอเดี่ยว 100%</button>
+            </div>
+            <div class="video-btn-grid" style="margin-top:4px;">
+              <button id="zones-test-grid-btn" class="btn-sm">Test Grid บนจอฉาย</button>
+              <button id="zones-proj-overlay-btn" class="btn-sm">เปิดลากบนโปรเจกเตอร์ [C]</button>
+            </div>
+          </section>
+
+          <section class="panel grow">
+            <div class="panel-header">
+              <h2 class="panel-title">เลือกโซนและโหมดปรับ</h2>
+              <span id="zone-active-tag" class="meta-tag">CENTER</span>
+            </div>
+
+            <div class="segmented" style="margin-bottom:6px;">
+              <button class="active" data-select-zone="center">ฉากหลัง</button>
+              <button data-select-zone="left">ปีกซ้าย</button>
+              <button data-select-zone="right">ปีกขวา</button>
+              <button data-select-zone="platform">แท่นยกพื้น</button>
+            </div>
+
+            <div class="segmented" style="margin-bottom:8px;">
+              <button class="active" data-zone-mode="corners">ดึง 4 มุม (Corners)</button>
+              <button data-zone-mode="mask">ตัดขอบผ้า (Mask)</button>
+            </div>
+
+            <div class="sub-section">
+              <div class="sub-head"><span>เปิด/ปิดแต่ละโซน (Output)</span></div>
+              <div class="toggle-grid">
+                <button id="zone-en-center" class="btn-xs active">Center: เปิด</button>
+                <button id="zone-en-left" class="btn-xs active">ปีกซ้าย: เปิด</button>
+                <button id="zone-en-right" class="btn-xs active">ปีกขวา: เปิด</button>
+                <button id="zone-en-platform" class="btn-xs">แท่นยกพื้น: ปิด</button>
+              </div>
+            </div>
+
+            <div class="inline-row" style="margin-top:auto;">
+              <button id="zone-reset-active-btn" class="btn-sm" style="flex:1;">รีเซ็ตเฉพาะโซนที่เลือก</button>
+              <button id="zone-reset-all-btn" class="btn-danger btn-sm">รีเซ็ตทุกโซน</button>
+            </div>
+          </section>
+        </aside>
+      </section>
 
       <!-- Coordinate & Camera Calibration Workspace -->
       <section id="cal-workspace" class="cal-workspace hidden">
@@ -295,19 +424,19 @@
       <!-- Bottom Desktop Status Bar -->
       <footer class="statusbar">
         <div class="statusbar-hints">
-          <span><b>0–4</b> เปลี่ยนคิว</span>
+          <span><b>0–9 / - / =</b> เปลี่ยนคิว Q00–Q12</span>
           <span><b>Space</b> คิวถัดไป</span>
-          <span><b>P</b> หยุดค้าง (Freeze)</span>
-          <span><b>X</b> กดค้างตัดดำ</span>
+          <span><b>P</b> Freeze</span>
+          <span><b>X</b> ตัดดำ</span>
           <span><b>G</b> Glitch</span>
           <span><b>B</b> Blackout</span>
-          <span><b>C</b> Keystone</span>
+          <span><b>C</b> Mapping</span>
         </div>
         <span id="footer-sync-info">พร้อมใช้งาน</span>
       </footer>
     </div>
 
-    <script src="js/config.js?v=60"></script>
-    <script src="js/operator.js?v=60"></script>
+    <script src="js/config.js?v=70"></script>
+    <script src="js/operator.js?v=70"></script>
   </body>
 </html>

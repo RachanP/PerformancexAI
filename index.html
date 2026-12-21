@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Backdrop</title>
-    <link rel="stylesheet" href="css/projection.css?v=60" />
+    <link rel="stylesheet" href="css/projection.css?v=70" />
 
     <!-- p5.js + ml5.js v1 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
@@ -12,19 +12,38 @@
   </head>
   <body>
     <main id="stage-wrapper">
+      <!-- Zone 1: Center Main Backdrop (1280x720) -->
       <div id="stage-container">
         <!-- Media Backdrop Layer (Video / Image cues from SV_CONFIG.cues) -->
         <div id="media-backdrop-layer"></div>
       </div>
+
+      <!-- Zone 2: Left Draped Scenic Wing (512x512) -->
+      <div id="wing-left-container" class="wing-container">
+        <div id="wing-left-media" class="wing-media-layer"></div>
+        <canvas id="wing-left-canvas" class="wing-canvas" width="512" height="512"></canvas>
+      </div>
+
+      <!-- Zone 3: Right Draped Scenic Wing (512x512) -->
+      <div id="wing-right-container" class="wing-container">
+        <div id="wing-right-media" class="wing-media-layer"></div>
+        <canvas id="wing-right-canvas" class="wing-canvas" width="512" height="512"></canvas>
+      </div>
+
+      <!-- Zone 4: Raised Stage Platform Front Cloth (1280x360) -->
+      <div id="platform-container" class="platform-container">
+        <div id="platform-media" class="wing-media-layer"></div>
+        <canvas id="platform-canvas" class="platform-canvas" width="1280" height="360"></canvas>
+      </div>
     </main>
 
-    <!-- 4-Corner Keystone Calibration Overlay (Toggle: C) -->
-    <div id="keystone-overlay" aria-label="Backdrop 4-Corner Keystone Calibration">
+    <!-- Multi-Zone Projection Mapping Calibration Overlay (Toggle: C) -->
+    <div id="keystone-overlay" aria-label="Multi-Zone Projection Mapping Calibration">
       <svg id="keystone-svg"></svg>
-      <div class="keystone-banner">
-        <strong>BACKDROP 4-CORNER KEYSTONE</strong><br />
-        ลากมุม <kbd>TL</kbd> <kbd>TR</kbd> <kbd>BR</kbd> <kbd>BL</kbd> หรือใช้ <kbd>Tab</kbd> + <kbd>ลูกศร</kbd> ·
-        <kbd>S</kbd> บันทึก · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd> / <kbd>Esc</kbd> ล็อก
+      <div id="keystone-banner" class="keystone-banner">
+        <strong>MULTI-ZONE PROJECTION MAPPING</strong><br />
+        <kbd>1</kbd> Center · <kbd>2</kbd> ซ้าย · <kbd>3</kbd> ขวา · <kbd>K</kbd> สลับ Corners/Mask ·
+        <kbd>Tab</kbd>+<kbd>ลูกศร</kbd> · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก
       </div>
     </div>
 
@@ -46,9 +65,10 @@
     <div id="cue-toast"></div>
 
     <!-- Core Stage Modules -->
-    <script src="js/config.js?v=60"></script>
-    <script src="js/keystone.js?v=60"></script>
-    <script src="js/tracking.js?v=60"></script>
-    <script src="js/backdrop-sketch.js?v=60"></script>
+    <script src="js/config.js?v=70"></script>
+    <script src="js/keystone.js?v=70"></script>
+    <script src="js/tracking.js?v=70"></script>
+    <script src="js/stage-zones.js?v=70"></script>
+    <script src="js/backdrop-sketch.js?v=70"></script>
   </body>
 </html>

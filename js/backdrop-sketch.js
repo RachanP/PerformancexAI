@@ -31,6 +31,14 @@
 
   // Shared media elements keyed by mediaSrc so Q01 & Q02 share 1 video element with 0ms switch
   const mediaBySrc = new Map();
+  const centerOverlayVideoBySrc = new Map(); // Real Pixabay glitch overlay videos (screen blend)
+  const wingLeftMediaBySrc = new Map(); // Real Pixabay MP4/image loops for Left Wing
+  const wingRightMediaBySrc = new Map(); // Real Pixabay MP4/image loops for Right Wing
+  const platformMediaBySrc = new Map(); // Real Pixabay MP4/image loops for Raised Stage Platform Front
+  const liveBroadcastBySrc = new Map(); // Live Field Interview Broadcast layer (zooms out of Politician 16:9 box)
+  let liveZoomAnim = null; // { cue, newsEl, liveEntry, elapsed, dur, ox, oy, targetScale, liveStarted }
+  let liveBroadcastActive = false; // True once zoom into Live Field Broadcast has completed
+  let liveBroadcastUserPaused = false; // Respects Freeze [P] while live broadcast video is active
   let frozenTimeSec = null;
   let frozenMediaSrc = null;
   let videoMuted = false;
@@ -45,7 +53,11 @@
     manualCutHold: false, // Operator momentary cut-to-black hold
     preshowTitleVisible: true, // Toggleable SILENCED VOICES title on Q00
     preshowBgmEnabled: true, // Toggleable Q00 looping background music (auto fades out into Q01)
-    countdownBeepEnabled: true // Controls audio of Q01 real broadcast intro video
+    countdownBeepEnabled: true, // Controls audio of Q01 real broadcast intro video
+    showTestGrid: false, // Multi-Zone alignment test pattern across Center + Left + Right
+    sceneTension: 0.32, // 0..1 live stress/tension/deception driver for Q04, Q05, Q08, Q09, Q12
+    waterSafe: false, // Q06 rigged water test toggle (false=SCANNING, true=✓ NOT DETECTED)
+    faceSpot: { x: 0.5, y: 0.48, scale: 1.0, vignette: 0.35, showGuide: true } // Q07 Static Face Mapping hotspot
   };
 
   // Preloaded Q00 Pre-Show background music (loops continuously, smooth fade-out when transitioning out)
@@ -125,9 +137,22 @@
 
   const wrapperEl = document.getElementById("stage-wrapper");
   const containerEl = document.getElementById("stage-container");
+  const wingLeftContainerEl = document.getElementById("wing-left-container");
+  const wingRightContainerEl = document.getElementById("wing-right-container");
+  const wingLeftMediaEl = document.getElementById("wing-left-media");
+  const wingRightMediaEl = document.getElementById("wing-right-media");
+  const wingLeftCanvas = document.getElementById("wing-left-canvas");
+  const wingRightCanvas = document.getElementById("wing-right-canvas");
+  const wingLeftCtx = wingLeftCanvas ? wingLeftCanvas.getContext("2d") : null;
+  const wingRightCtx = wingRightCanvas ? wingRightCanvas.getContext("2d") : null;
+  const platformContainerEl = document.getElementById("platform-container");
+  const platformMediaEl = document.getElementById("platform-media");
+  const platformCanvas = document.getElementById("platform-canvas");
+  const platformCtx = platformCanvas ? platformCanvas.getContext("2d") : null;
   const mediaLayerEl = document.getElementById("media-backdrop-layer");
   const keystoneOverlayEl = document.getElementById("keystone-overlay");
   const keystoneSvgEl = document.getElementById("keystone-svg");
+  const keystoneBannerEl = document.getElementById("keystone-banner");
   const debugHudEl = document.getElementById("debug-hud");
   const debugVideoCanvas = document.getElementById("debug-video-canvas");
   const toastEl = document.getElementById("cue-toast");
@@ -169,13 +194,21 @@
         el.className = "media-slot";
         el.addEventListener("loadedmetadata", () => broadcastState());
         el.addEventListener("ended", () => {
+          const curCue = getCueById(activeCueId);
+          if (curCue?.autoZoomOnEnd && curCue?.liveBroadcastSrc && !liveZoomAnim && !liveBroadcastActive) {
+            startZoomToLiveBroadcast(curCue);
+            return;
+          }
           livingHoldStartSec = performance.now() / 1000;
           pushLog("VIDEO", "เล่นวิดีโอจบไฟล์แล้ว (เปิดโหมดค้างแบบมีชีวิต)");
           broadcastState();
         });
         el.addEventListener("play", () => {
           livingHoldStartSec = null;
-          el.style.transform = "scale(1)";
+          if (!liveZoomAnim && !liveBroadcastActive) {
+            el.style.transformOrigin = "50% 50%";
+            el.style.transform = "scale(1)";
+          }
         });
       } else {
         el = document.createElement("img");
@@ -257,6 +290,200 @@
       preshowTitleWrap.appendChild(preshowBrushSlash);
       mediaLayerEl.appendChild(preshowTitleWrap);
     }
+
+    // Preload real Pixabay Center Screen-Blend Overlay Videos (e.g., Q02 broadcast glitch)
+    for (const cue of CUES) {
+      if (!cue.centerOverlayVideoSrc || centerOverlayVideoBySrc.has(cue.centerOverlayVideoSrc)) continue;
+      const ov = document.createElement("video");
+      ov.src = `${cue.centerOverlayVideoSrc}?v=${STAGE_VERSION}`;
+      ov.preload = "auto";
+      ov.loop = true;
+      ov.muted = true;
+      ov.playsInline = true;
+      ov.className = "center-overlay-video";
+      mediaLayerEl.appendChild(ov);
+      centerOverlayVideoBySrc.set(cue.centerOverlayVideoSrc, ov);
+    }
+
+    // Preload Live Field Interview Broadcast media (video or stand-in image) for Q01 zoom transition
+    for (const cue of CUES) {
+      if (!cue.liveBroadcastSrc || liveBroadcastBySrc.has(cue.liveBroadcastSrc)) continue;
+      const isVid = isVideoPath(cue.liveBroadcastSrc);
+      const el = document.createElement(isVid ? "video" : "img");
+      el.src = `${cue.liveBroadcastSrc}?v=${STAGE_VERSION}`;
+      if (isVid) {
+        el.preload = "auto";
+        el.loop = false;
+        el.muted = !fx.countdownBeepEnabled || videoMuted;
+        el.playsInline = true;
+      } else {
+        el.alt = "Live Field Broadcast";
+      }
+      el.className = "live-broadcast-slot";
+      mediaLayerEl.appendChild(el);
+      liveBroadcastBySrc.set(cue.liveBroadcastSrc, { el, type: isVid ? "video" : "image", src: cue.liveBroadcastSrc });
+    }
+
+    // Preload Real Pixabay Wing Media Pools (Left & Right draped wings)
+    function mountWingMedia(src, container, map, mirror) {
+      if (!src || !container || map.has(src)) return;
+      const isVid = isVideoPath(src);
+      const el = document.createElement(isVid ? "video" : "img");
+      el.src = `${src}?v=${STAGE_VERSION}`;
+      if (isVid) {
+        el.preload = "auto";
+        el.loop = true;
+        el.muted = true;
+        el.playsInline = true;
+      } else {
+        el.alt = "Wing Media";
+      }
+      el.className = "wing-media-slot";
+      if (mirror) el.style.transform = "scaleX(-1)";
+      container.appendChild(el);
+      map.set(src, { el, type: isVid ? "video" : "image", src });
+    }
+
+    for (const cue of CUES) {
+      if (cue.leftMediaSrc) mountWingMedia(cue.leftMediaSrc, wingLeftMediaEl, wingLeftMediaBySrc, false);
+      if (cue.rightMediaSrc) mountWingMedia(cue.rightMediaSrc, wingRightMediaEl, wingRightMediaBySrc, Boolean(cue.rightMirror));
+      if (cue.platformMediaSrc) mountWingMedia(cue.platformMediaSrc, platformMediaEl, platformMediaBySrc, false);
+    }
+  }
+
+  function resetLiveBroadcastZoom() {
+    liveZoomAnim = null;
+    liveBroadcastActive = false;
+    liveBroadcastUserPaused = false;
+    for (const entry of mediaBySrc.values()) {
+      entry.el.style.transformOrigin = "50% 50%";
+      entry.el.style.transform = "scale(1)";
+      entry.el.style.filter = "";
+    }
+    for (const lb of liveBroadcastBySrc.values()) {
+      lb.el.style.opacity = "0";
+      lb.el.style.transform = "scale(1)";
+      lb.el.style.filter = "";
+      if (lb.type === "video" && !lb.el.paused) {
+        lb.el.pause();
+        lb.el.currentTime = 0;
+      }
+    }
+  }
+
+  function startZoomToLiveBroadcast(cue) {
+    const targetCue = cue || getCueById(activeCueId);
+    if (!targetCue) return;
+    // Unified seamless master mode: jump straight to the baked optical zoom-in point (32.5s)
+    if (typeof targetCue.liveZoomJumpSec === "number" && targetCue.mediaSrc) {
+      const newsEntry = mediaBySrc.get(targetCue.mediaSrc);
+      if (newsEntry && newsEntry.type === "video") {
+        cancelDipTransition();
+        resetLiveBroadcastZoom();
+        activeCueId = targetCue.id;
+        isBlackout = false;
+        updateMediaVisibility("none");
+        newsEntry.el.currentTime = targetCue.liveZoomJumpSec;
+        newsEntry.el.muted = !fx.countdownBeepEnabled || videoMuted;
+        newsEntry.el.play().catch(() => {});
+        pushLog("ZOOM", `ข้ามไปช่วงซูมเข้าข่าวไลฟ์สด (${formatSec(targetCue.liveZoomJumpSec)})`);
+        broadcastState();
+        return;
+      }
+    }
+    if (!targetCue.liveBroadcastSrc) return;
+    const newsEntry = targetCue.mediaSrc ? mediaBySrc.get(targetCue.mediaSrc) : null;
+    const liveEntry = liveBroadcastBySrc.get(targetCue.liveBroadcastSrc);
+    if (!newsEntry || !liveEntry) return;
+
+    const zt = targetCue.zoomTarget || { x: 0.688, y: 0.177, scale: 2.95, dur: 2.35 };
+    liveBroadcastActive = false;
+    liveBroadcastUserPaused = false;
+    liveZoomAnim = {
+      cue: targetCue,
+      newsEl: newsEntry.el,
+      liveEntry,
+      elapsed: 0,
+      dur: zt.dur || 2.35,
+      ox: (zt.x ?? 0.688) * 100,
+      oy: (zt.y ?? 0.177) * 100,
+      targetScale: zt.scale || 2.95,
+      liveStarted: false
+    };
+    newsEntry.el.style.transition = "none";
+    newsEntry.el.style.transformOrigin = `${liveZoomAnim.ox.toFixed(2)}% ${liveZoomAnim.oy.toFixed(2)}%`;
+    pushLog("ZOOM", "ซูมเข้ากรอบ ส.ส. → แปลงเป็นช่องข่าวภาคสนามไลฟ์สด");
+    broadcastState();
+  }
+
+  function updateWingAndOverlayMedia(activeCue, masterVis) {
+    const dimVis = isBlackout ? 0 : masterVis;
+    const wingOp = (activeCue?.wingMediaOpacity ?? 0.85) * dimVis;
+
+    // Left Wing video pool
+    for (const [src, entry] of wingLeftMediaBySrc.entries()) {
+      const show = Boolean(activeCue?.leftMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
+      entry.el.style.opacity = show ? String(wingOp) : "0";
+      if (entry.type === "video") {
+        if (show && entry.el.paused) entry.el.play().catch(() => {});
+        else if (!show && !entry.el.paused) entry.el.pause();
+      }
+    }
+
+    // Right Wing video pool
+    for (const [src, entry] of wingRightMediaBySrc.entries()) {
+      const show = Boolean(activeCue?.rightMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
+      entry.el.style.opacity = show ? String(wingOp) : "0";
+      if (entry.type === "video") {
+        if (show && entry.el.paused) entry.el.play().catch(() => {});
+        else if (!show && !entry.el.paused) entry.el.pause();
+      }
+    }
+
+    // Platform Front video pool (e.g., real Pixabay water caustics / Q02 glitch)
+    const platOp = (activeCue?.platformMediaOpacity ?? 0.94) * dimVis;
+    for (const [src, entry] of platformMediaBySrc.entries()) {
+      const show = Boolean(activeCue?.platformMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
+      entry.el.style.opacity = show ? String(platOp) : "0";
+      if (entry.type === "video") {
+        if (show && entry.el.paused) entry.el.play().catch(() => {});
+        else if (!show && !entry.el.paused) entry.el.pause();
+      }
+    }
+
+    // Center Screen-Blend Glitch Overlay (Q02 real Pixabay footage)
+    for (const [src, ov] of centerOverlayVideoBySrc.entries()) {
+      const show = Boolean(activeCue?.centerOverlayVideoSrc === src && dimVis > 0.01 && !fx.showTestGrid);
+      ov.style.opacity = show ? String(0.92 * dimVis) : "0";
+      if (show && ov.paused) ov.play().catch(() => {});
+      else if (!show && !ov.paused) ov.pause();
+    }
+
+    // Live Broadcast Layer persistence across Q01 -> Q02 once zoomed in
+    if (!liveZoomAnim) {
+      for (const [src, lb] of liveBroadcastBySrc.entries()) {
+        const show = Boolean(liveBroadcastActive && activeCue?.liveBroadcastSrc === src && dimVis > 0.01);
+        lb.el.style.opacity = show ? String(dimVis) : "0";
+        if (lb.type === "video") {
+          lb.el.muted = !fx.countdownBeepEnabled || videoMuted;
+          if (show && lb.el.paused && !liveBroadcastUserPaused && !lb.el.ended) {
+            lb.el.play().catch(() => {});
+          } else if (!show && !lb.el.paused) {
+            lb.el.pause();
+          }
+        }
+      }
+    }
+  }
+
+  function getActiveControllableMedia() {
+    const cue = getCueById(activeCueId);
+    if (liveBroadcastActive && cue?.liveBroadcastSrc) {
+      const lb = liveBroadcastBySrc.get(cue.liveBroadcastSrc);
+      if (lb && lb.type === "video") return { ...lb, isLiveBroadcast: true };
+    }
+    const base = getActiveMediaEntry();
+    return base ? { ...base, isLiveBroadcast: false } : null;
   }
 
   function getActiveMediaEntry() {
@@ -328,12 +555,14 @@
     applyCueTracking(targetCue);
 
     if (targetCue.kind === "blackout_cut" || targetCue.kind === "blank") {
+      resetLiveBroadcastZoom();
       for (const entry of mediaBySrc.values()) {
         if (entry.type === "video" && !entry.el.paused) {
           entry.el.pause();
         }
       }
     } else if (targetCue.mediaSrc) {
+      if (!sameMedia) resetLiveBroadcastZoom();
       const entry = mediaBySrc.get(targetCue.mediaSrc);
       if (entry && entry.type === "video") {
         entry.el.loop = Boolean(targetCue.loop);
@@ -380,6 +609,7 @@
 
     // Real Broadcast Intro Video (3s glitch + REC viewfinder + LED 5-4-3-2-1) -> Calm Hold Reveal -> Main Video
     if (!sameMedia && effectiveTransition === "dip_hold" && targetCue.mediaSrc) {
+      resetLiveBroadcastZoom();
       const targetEntry = mediaBySrc.get(targetCue.mediaSrc);
       const introVid = targetCue.introVideoSrc ? introVideoBySrc.get(targetCue.introVideoSrc) : null;
       if (targetEntry && targetEntry.type === "video") {
@@ -429,14 +659,16 @@
   }
 
   function toggleVideoPause() {
-    const entry = getActiveMediaEntry();
+    const entry = getActiveControllableMedia();
     if (!entry || entry.type !== "video") return;
     const vid = entry.el;
     if (vid.paused) {
       if (vid.ended) vid.currentTime = 0;
+      if (entry.isLiveBroadcast) liveBroadcastUserPaused = false;
       vid.play().catch(() => {});
       pushLog("PLAY", `เล่นวิดีโอต่อที่ ${formatSec(vid.currentTime)}`);
     } else {
+      if (entry.isLiveBroadcast) liveBroadcastUserPaused = true;
       vid.pause();
       frozenTimeSec = vid.currentTime;
       frozenMediaSrc = entry.src;
@@ -448,6 +680,7 @@
   function restartVideo() {
     const entry = getActiveMediaEntry();
     if (!entry || entry.type !== "video") return;
+    resetLiveBroadcastZoom();
     const vid = entry.el;
     vid.currentTime = 0;
     vid.play().catch(() => {});
@@ -456,7 +689,7 @@
   }
 
   function seekVideo(seconds) {
-    const entry = getActiveMediaEntry();
+    const entry = getActiveControllableMedia();
     if (!entry || entry.type !== "video") return;
     const vid = entry.el;
     const maxDur = Number.isFinite(vid.duration) ? vid.duration : seconds;
@@ -466,6 +699,24 @@
 
   function resumeFrozenFrame() {
     if (frozenTimeSec === null) return;
+    const liveEntry = frozenMediaSrc ? liveBroadcastBySrc.get(frozenMediaSrc) : null;
+    if (liveEntry && liveEntry.type === "video") {
+      const cueForLive = CUES.find((c) => c.liveBroadcastSrc === liveEntry.src);
+      if (cueForLive) activeCueId = cueForLive.id;
+      isBlackout = false;
+      fx.cutStrobeActive = false;
+      liveZoomAnim = null;
+      liveBroadcastActive = true;
+      liveBroadcastUserPaused = false;
+      updateMediaVisibility("none");
+      liveEntry.el.currentTime = frozenTimeSec;
+      liveEntry.el.style.opacity = String(fx.dimmer);
+      liveEntry.el.muted = !fx.countdownBeepEnabled || videoMuted;
+      liveEntry.el.play().catch(() => {});
+      pushLog("RESUME", `เล่นข่าวไลฟ์สดต่อจากเฟรมค้าง (${formatSec(frozenTimeSec)})`);
+      broadcastState();
+      return;
+    }
     const entry =
       (frozenMediaSrc ? mediaBySrc.get(frozenMediaSrc) : null) ||
       getActiveMediaEntry();
@@ -609,7 +860,7 @@
         frozenTime: frozenTimeSec
       };
     }
-    const entry = getActiveMediaEntry();
+    const entry = getActiveControllableMedia();
     if (!entry || entry.type !== "video") {
       return {
         hasVideo: false,
@@ -652,8 +903,11 @@
         activeCueCode: cue?.code || "Q01",
         activeMediaSrc: cue?.mediaSrc || null,
         isBlackout,
+        liveBroadcastActive,
+        liveZoomRunning: Boolean(liveZoomAnim),
         calibrationActive: keystone ? keystone.active : false,
-        fx: { ...fx },
+        zoneState: keystone && typeof keystone.exportState === "function" ? keystone.exportState() : null,
+        fx: { ...fx, faceSpot: { ...fx.faceSpot } },
         video: getVideoStatePayload(),
         tracking: tracker ? tracker.getStatusSummary() : null,
         actors: tracker
@@ -741,6 +995,9 @@
           }
           broadcastState();
           break;
+        case "TRIGGER_LIVE_ZOOM":
+          startZoomToLiveBroadcast(getCueById(activeCueId));
+          break;
         case "SET_CUT_STROBE":
           fx.cutStrobeActive = typeof msg.value === "boolean" ? msg.value : !fx.cutStrobeActive;
           pushLog("CUT", fx.cutStrobeActive ? "เปิดตัดสลับอัตโนมัติ" : "ปิดตัดสลับอัตโนมัติ");
@@ -806,11 +1063,65 @@
         case "TOGGLE_CALIBRATION":
           if (!msg.target || msg.target === "backdrop") {
             keystone?.setActive(typeof msg.value === "boolean" ? msg.value : !keystone.active);
+            broadcastState();
           }
           break;
         case "RESET_KEYSTONE":
           if (!msg.target || msg.target === "backdrop") {
             keystone?.resetCorners();
+            broadcastState();
+          }
+          break;
+        case "SET_ZONE_PRESET":
+          keystone?.applyPreset?.(msg.preset);
+          pushLog("ZONE", `เปลี่ยนผังโซน: ${msg.preset}`);
+          broadcastState();
+          break;
+        case "SET_ACTIVE_ZONE":
+          keystone?.setActiveZone?.(msg.zoneId);
+          broadcastState();
+          break;
+        case "SET_ZONE_EDIT_MODE":
+          keystone?.setEditMode?.(msg.mode);
+          broadcastState();
+          break;
+        case "SET_ZONE_ENABLED":
+          keystone?.setZoneEnabled?.(msg.zoneId, Boolean(msg.enabled));
+          broadcastState();
+          break;
+        case "SET_ZONE_CORNERS":
+          keystone?.setZoneCorners?.(msg.zoneId, msg.corners);
+          break;
+        case "SET_ZONE_MASK":
+          keystone?.setZoneMask?.(msg.zoneId, msg.mask);
+          break;
+        case "RESET_ACTIVE_ZONE":
+          keystone?.resetActiveZone?.();
+          broadcastState();
+          break;
+        case "IMPORT_ZONE_STATE":
+          keystone?.importState?.(msg.state, true);
+          pushLog("ZONE", "นำเข้าค่า Mapping JSON สำเร็จ");
+          broadcastState();
+          break;
+        case "TOGGLE_TEST_GRID":
+          fx.showTestGrid = typeof msg.value === "boolean" ? msg.value : !fx.showTestGrid;
+          pushLog("ZONE", `Test Grid: ${fx.showTestGrid ? "ON" : "OFF"}`);
+          broadcastState();
+          break;
+        case "SET_SCENE_TENSION":
+          fx.sceneTension = Math.max(0, Math.min(1, Number(msg.value) || 0));
+          broadcastState();
+          break;
+        case "SET_WATER_SAFE":
+          fx.waterSafe = typeof msg.value === "boolean" ? msg.value : !fx.waterSafe;
+          pushLog("Q06", fx.waterSafe ? "ปล่อยผลปลอม: ✓ NOT DETECTED" : "รีเซ็ตเป็น SCANNING...");
+          broadcastState();
+          break;
+        case "SET_FACE_SPOT":
+          if (msg.patch && typeof msg.patch === "object") {
+            fx.faceSpot = { ...fx.faceSpot, ...msg.patch };
+            broadcastState();
           }
           break;
         case "REQUEST_SYNC":
@@ -857,8 +1168,18 @@
       if (key === "ArrowRight") { ev.preventDefault(); keystone.nudgeSelected(step, 0); return; }
       if (key === "ArrowUp") { ev.preventDefault(); keystone.nudgeSelected(0, -step); return; }
       if (key === "ArrowDown") { ev.preventDefault(); keystone.nudgeSelected(0, step); return; }
-      if (key === "Tab") { ev.preventDefault(); keystone.selectCorner((keystone.selectedCorner + 1) % 4); return; }
-      if (key === "Escape") { keystone.setActive(false); return; }
+      if (key === "Tab") { ev.preventDefault(); keystone.selectNextPoint?.(); return; }
+      if (key === "1") { ev.preventDefault(); keystone.setActiveZone?.("center"); return; }
+      if (key === "2") { ev.preventDefault(); keystone.setActiveZone?.("left"); return; }
+      if (key === "3") { ev.preventDefault(); keystone.setActiveZone?.("right"); return; }
+      if (key === "4") { ev.preventDefault(); keystone.setActiveZone?.("platform"); return; }
+      if (key === "k" || key === "K") {
+        ev.preventDefault();
+        keystone.setEditMode?.(keystone.editMode === "mask" ? "corners" : "mask");
+        return;
+      }
+      if (key === "r" || key === "R") { ev.preventDefault(); keystone.resetActiveZone?.(); return; }
+      if (key === "Escape") { keystone.setActive(false); broadcastState(); return; }
     }
 
     const matchedCue = CUES.find((c) => c.hotkey === key);
@@ -866,6 +1187,8 @@
       switchCue(matchedCue.id);
     } else if (key === "p" || key === "P") {
       toggleVideoPause();
+    } else if (key === "z" || key === "Z") {
+      startZoomToLiveBroadcast(getCueById(activeCueId));
     } else if (key === "b" || key === "B") {
       toggleBlackout();
     } else if (key === "g" || key === "G") {
@@ -911,13 +1234,47 @@
       canvas.parent(containerEl);
       p.frameRate(60);
 
-      keystone = new window.KeystoneCalibrator({
-        stageW: STAGE_W,
-        stageH: STAGE_H,
-        containerEl,
+      keystone = new window.MultiZoneMapper({
+        zonesMeta: [
+          {
+            id: "center",
+            label: "ฉากหลังหลัก (CENTER)",
+            color: "#38bdf8",
+            containerEl,
+            stageW: STAGE_W,
+            stageH: STAGE_H
+          },
+          {
+            id: "left",
+            label: "ปีกซ้าย (LEFT WING)",
+            color: "#22c55e",
+            containerEl: wingLeftContainerEl,
+            stageW: CFG.stage.wingWidth || 512,
+            stageH: CFG.stage.wingHeight || 512
+          },
+          {
+            id: "right",
+            label: "ปีกขวา (RIGHT WING)",
+            color: "#f43f5e",
+            containerEl: wingRightContainerEl,
+            stageW: CFG.stage.wingWidth || 512,
+            stageH: CFG.stage.wingHeight || 512
+          },
+          {
+            id: "platform",
+            label: "หน้าแท่นยกพื้น (PLATFORM)",
+            color: "#f59e0b",
+            containerEl: platformContainerEl,
+            stageW: CFG.stage.platformWidth || 1280,
+            stageH: CFG.stage.platformHeight || 360
+          }
+        ],
+        presets: CFG.zonePresets,
+        defaultPreset: "pearly_3zone",
         overlayEl: keystoneOverlayEl,
         svgEl: keystoneSvgEl,
-        storageKey: CFG.storageKeys.keystone,
+        bannerEl: keystoneBannerEl,
+        storageKey: CFG.storageKeys.multiZone || CFG.storageKeys.keystone,
         onChange: () => broadcastState()
       });
 
@@ -1266,10 +1623,80 @@
         preshowBgmEl.pause();
       }
 
-      // Q01/Q02 Living Hold overlay when non-looping video reaches end frame
+      // Q01 Auto-Zoom into Politician 16:9 Box near end of 33s newspaper (32.45s)
       const activeMedia = getActiveMediaEntry();
       if (
+        cue?.autoZoomOnEnd &&
+        cue?.liveBroadcastSrc &&
+        !liveZoomAnim &&
+        !liveBroadcastActive &&
+        !dipAnim &&
+        activeMedia?.type === "video" &&
+        !activeMedia.el.paused &&
+        activeMedia.el.duration > 5 &&
+        activeMedia.el.currentTime >= activeMedia.el.duration - 0.55
+      ) {
+        startZoomToLiveBroadcast(cue);
+      }
+
+      // Advance Optical Zoom-Into-Live-Broadcast Transition (Newspaper -> Politician 16:9 Box -> LIVE NEWS)
+      if (liveZoomAnim) {
+        liveZoomAnim.elapsed += dt;
+        const u = Math.max(0, Math.min(1, liveZoomAnim.elapsed / liveZoomAnim.dur));
+        // Smooth easeInOutCubic for real cinema lens zoom momentum
+        const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        const sc = 1.0 + (liveZoomAnim.targetScale - 1.0) * ease;
+        liveZoomAnim.newsEl.style.transformOrigin = `${liveZoomAnim.ox.toFixed(2)}% ${liveZoomAnim.oy.toFixed(2)}%`;
+        liveZoomAnim.newsEl.style.transform = `scale(${sc.toFixed(4)})`;
+
+        // Slight optical motion blur at peak zoom velocity
+        const vel = Math.sin(u * Math.PI);
+        const blurPx = vel * 2.2;
+        liveZoomAnim.newsEl.style.filter = blurPx > 0.1 ? `blur(${blurPx.toFixed(2)}px)` : "";
+
+        // Crossfade in the Live Field Broadcast smoothly from u = 0.42 -> 0.96
+        const lb = liveZoomAnim.liveEntry;
+        if (u >= 0.42) {
+          if (!liveZoomAnim.liveStarted) {
+            liveZoomAnim.liveStarted = true;
+            if (lb.type === "video") {
+              lb.el.currentTime = 0;
+              lb.el.muted = !fx.countdownBeepEnabled || videoMuted;
+              lb.el.play().catch(() => {
+                lb.el.muted = true;
+                lb.el.play().catch(() => {});
+              });
+            }
+          }
+          const fu = Math.max(0, Math.min(1, (u - 0.42) / 0.54));
+          const fSmooth = fu * fu * (3 - 2 * fu);
+          lb.el.style.opacity = String(masterVisibility * fSmooth);
+          const settleScale = 1.06 - 0.06 * fSmooth;
+          const rackBlur = (1 - fSmooth) * 3.5;
+          lb.el.style.transform = `scale(${settleScale.toFixed(4)})`;
+          lb.el.style.filter = rackBlur > 0.1 ? `blur(${rackBlur.toFixed(2)}px)` : "";
+        }
+
+        if (u >= 1.0) {
+          lb.el.style.opacity = String(masterVisibility);
+          lb.el.style.transform = "scale(1)";
+          lb.el.style.filter = "";
+          liveZoomAnim.newsEl.style.filter = "";
+          if (!liveZoomAnim.newsEl.paused) liveZoomAnim.newsEl.pause();
+          liveZoomAnim = null;
+          liveBroadcastActive = true;
+          broadcastState();
+        }
+      }
+
+      // Sync real Pixabay Wing video loops & Center Screen-Blend Glitch overlay
+      updateWingAndOverlayMedia(cue, masterVisibility * (1 - dipCurtainAlpha));
+
+      // Q01/Q02 Living Hold overlay when non-looping video reaches end frame (only when not in Live Broadcast mode)
+      if (
         cue?.livingHoldOnEnd &&
+        !liveBroadcastActive &&
+        !liveZoomAnim &&
         activeMedia?.type === "video" &&
         activeMedia.el.ended &&
         masterVisibility > 0.01
@@ -1296,6 +1723,61 @@
         }
       }
 
+      // Procedural Center Backdrop Visuals (Q02 ERROR overlay + Q04..Q12 Pearly's 12-scene engine)
+      const stageRenderState = {
+        timeSec,
+        tension: fx.sceneTension,
+        waterSafe: fx.waterSafe,
+        faceSpot: fx.faceSpot,
+        visibility: masterVisibility * (1 - dipCurtainAlpha),
+        trackerVideo: tracker?.video?.elt || null,
+        actors: tracker
+          ? tracker.actors.map((a) => ({
+              x: a.x / STAGE_W,
+              y: a.y / STAGE_H,
+              speed: Math.min(1, Math.hypot(a.vx || 0, a.vy || 0) / 16)
+            }))
+          : []
+      };
+
+      if (window.SV_STAGE_ZONES) {
+        if (fx.showTestGrid) {
+          window.SV_STAGE_ZONES.drawTestGrid(ctx, STAGE_W, STAGE_H, "center", "#38bdf8", "CENTER BACKDROP");
+        } else if (cue?.sceneVisual) {
+          window.SV_STAGE_ZONES.drawCenterScene(ctx, STAGE_W, STAGE_H, cue, stageRenderState);
+        }
+
+        // Render Left & Right Draped Wings in lockstep
+        const wingW = CFG.stage.wingWidth || 512;
+        const wingH = CFG.stage.wingHeight || 512;
+        if (wingLeftCtx) {
+          window.SV_STAGE_ZONES.drawWingScene(wingLeftCtx, wingW, wingH, "left", cue, {
+            ...stageRenderState,
+            showTestGrid: fx.showTestGrid,
+            zoneColor: "#22c55e",
+            zoneLabel: "LEFT WING"
+          });
+        }
+        if (wingRightCtx) {
+          window.SV_STAGE_ZONES.drawWingScene(wingRightCtx, wingW, wingH, "right", cue, {
+            ...stageRenderState,
+            showTestGrid: fx.showTestGrid,
+            zoneColor: "#f43f5e",
+            zoneLabel: "RIGHT WING"
+          });
+        }
+        if (platformCtx && window.SV_STAGE_ZONES.drawPlatformScene) {
+          const platW = CFG.stage.platformWidth || 1280;
+          const platH = CFG.stage.platformHeight || 360;
+          window.SV_STAGE_ZONES.drawPlatformScene(platformCtx, platW, platH, cue, {
+            ...stageRenderState,
+            showTestGrid: fx.showTestGrid,
+            zoneColor: "#f59e0b",
+            zoneLabel: "RAISED PLATFORM"
+          });
+        }
+      }
+
       // Global Broadcast Glitch Pulse Overlay [G]
       if (masterVisibility > 0.01 && fx.glitchPulse > 0.05) {
         ctx.fillStyle = `rgba(255, 35, 65, ${fx.glitchPulse * 0.22 * masterVisibility})`;
@@ -1314,14 +1796,14 @@
       }
 
       // Keystone calibration alignment grid
-      if (keystone.active) {
+      if (keystone.active && !fx.showTestGrid) {
         p.push();
-        p.stroke(0, 255, 170, 95);
+        p.stroke(56, 189, 248, 95);
         p.strokeWeight(1);
         for (let i = 1; i < 8; i++) p.line((i / 8) * STAGE_W, 0, (i / 8) * STAGE_W, STAGE_H);
         for (let j = 1; j < 6; j++) p.line(0, (j / 6) * STAGE_H, STAGE_W, (j / 6) * STAGE_H);
         p.noFill();
-        p.stroke(0, 255, 170, 210);
+        p.stroke(56, 189, 248, 210);
         p.strokeWeight(3);
         p.rect(1.5, 1.5, STAGE_W - 3, STAGE_H - 3);
         p.pop();

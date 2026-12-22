@@ -1027,9 +1027,27 @@ select:focus {
 
 .zone-layers-panel {
   flex: 0 0 auto;
-  max-height: 220px;
+  max-height: 360px;
   display: flex;
   flex-direction: column;
+}
+
+.wing-shape-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wing-shape-row {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.wing-shape-label {
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .surface-list {
@@ -1037,7 +1055,7 @@ select:focus {
   flex-direction: column;
   gap: 4px;
   overflow-y: auto;
-  max-height: 165px;
+  max-height: 155px;
   padding-right: 2px;
 }
 

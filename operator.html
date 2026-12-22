@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Control</title>
-    <link rel="stylesheet" href="css/operator.css?v=79" />
+    <link rel="stylesheet" href="css/operator.css?v=83" />
   </head>
   <body>
     <div class="studio-shell">
@@ -337,6 +337,27 @@
                 <button id="zone-add-cube-btn" class="btn-xs btn-primary" title="สร้างกล่อง Isometric 3 ด้านชนสันอัตโนมัติ">+ กล่อง 3 ด้าน</button>
               </div>
             </div>
+            <div class="wing-shape-grid">
+              <div class="wing-shape-row">
+                <span class="wing-shape-label" style="color:#4ade80;">ปีกซ้าย</span>
+                <div id="zone-left-shape-row" class="segmented">
+                  <button class="active" data-wing-shape="flat">ปีกแบบเดิม</button>
+                  <button data-wing-shape="iso">ลูกบาศก์ Isometric</button>
+                </div>
+              </div>
+              <div class="wing-shape-row">
+                <span class="wing-shape-label" style="color:#fb7185;">ปีกขวา</span>
+                <div id="zone-right-shape-row" class="segmented">
+                  <button class="active" data-wing-shape="flat">ปีกแบบเดิม</button>
+                  <button data-wing-shape="iso">ลูกบาศก์ Isometric</button>
+                </div>
+              </div>
+            </div>
+            <div id="zone-iso-mode-row" class="segmented" style="display:none;">
+              <button class="active" data-iso-mode="unified" title="ซูมภาพ/สมองอันเดียวใหญ่คลุมต่อเนื่องทั้ง 3 ด้านไร้รอยต่อ">ภาพเดียวคลุม 3 ด้าน</button>
+              <button data-iso-mode="duplicate" title="แสดงภาพ/วิดีโอซ้ำเหมือนกันแยกทีละด้าน">ซ้ำทุกด้าน</button>
+            </div>
+            <button id="zone-group-move-btn" class="btn-xs active" style="display:none;" title="เปิด: ลากกลางกรอบด้านไหนก็ได้เพื่อย้ายทั้งกล่อง 3 ด้านพร้อมกัน (กด Alt ค้างเพื่อแยกย้ายทีละด้าน) · มุมทั้ง 8 ยังดึงปรับทรงแยกทีละด้านได้ปกติ">ย้ายทั้งบล็อก 3 ด้าน: เปิด (ลากกลางกรอบ)</button>
             <div id="zone-surface-list" class="surface-list"></div>
           </section>
 
@@ -510,7 +531,7 @@
       </footer>
     </div>
 
-    <script src="js/config.js?v=79"></script>
-    <script src="js/operator.js?v=79"></script>
+    <script src="js/config.js?v=83"></script>
+    <script src="js/operator.js?v=83"></script>
   </body>
 </html>

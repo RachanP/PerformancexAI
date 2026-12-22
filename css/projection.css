@@ -123,7 +123,12 @@ body {
   mix-blend-mode: screen;
 }
 
-.edge-glow-zone {
+.edge-glow-zone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
   box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.85), inset 0 0 18px rgba(56, 189, 248, 0.45);
 }
 
@@ -383,6 +388,79 @@ body {
   padding: 1px 5px;
   font-size: 11px;
   color: #00ffaa;
+}
+
+.ks-banner-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.ks-banner-hint {
+  font-size: 11px;
+  color: #9ec5bc;
+}
+
+.ks-banner-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ks-pill-group {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.ks-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.ks-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cfe4df;
+  font-family: "Noto Sans Thai", "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.ks-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.ks-pill.active {
+  background: rgba(0, 255, 170, 0.16);
+  border-color: rgba(0, 255, 170, 0.65);
+  color: #00ffaa;
+}
+
+.ks-pill.active.green {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: #4ade80;
+  color: #86efac;
+}
+
+.ks-pill.active.rose {
+  background: rgba(251, 113, 133, 0.18);
+  border-color: #fb7185;
+  color: #fecdd3;
 }
 
 /* Optional Debug / Status HUD (Toggled with D key, hidden by default on stage) */

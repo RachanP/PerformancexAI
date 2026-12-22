@@ -1118,6 +1118,13 @@
         case "SET_ZONE_CORNERS":
           keystone?.setZoneCorners?.(msg.zoneId, msg.corners);
           break;
+        case "SET_GROUP_CORNERS":
+          keystone?.setBatchZoneCorners?.(msg.updates);
+          break;
+        case "SET_GROUP_MOVE_ENABLED":
+          keystone?.setGroupMoveEnabled?.(Boolean(msg.value));
+          broadcastState();
+          break;
         case "SET_ZONE_MASK":
           keystone?.setZoneMask?.(msg.zoneId, msg.mask);
           break;
@@ -1137,6 +1144,31 @@
         case "ADD_ISO_CUBE":
           keystone?.addIsometricCube?.(true);
           pushLog("ZONE", "สร้างกล่อง Isometric 3 ด้านสำเร็จ");
+          broadcastState();
+          break;
+        case "SPLIT_WING_3FACE":
+          keystone?.splitWingTo3Faces?.(msg.side || "left", true);
+          pushLog("ZONE", `เปลี่ยน${msg.side === "right" ? "ปีกขวา" : "ปีกซ้าย"}เป็นลูกบาศก์ Isometric 3 ด้าน`);
+          broadcastState();
+          break;
+        case "RESTORE_WING_1FACE":
+          keystone?.restoreSingleWing?.(msg.side || "left", true);
+          pushLog("ZONE", `เปลี่ยน${msg.side === "right" ? "ปีกขวา" : "ปีกซ้าย"}กลับเป็นปีกแบบเดิม`);
+          broadcastState();
+          break;
+        case "SPLIT_LEFT_3FACE":
+          keystone?.splitWingTo3Faces?.("left", true);
+          pushLog("ZONE", "แบ่งปีกซ้ายเป็นลูกบาศก์ Isometric 3 ด้าน");
+          broadcastState();
+          break;
+        case "RESTORE_LEFT_1FACE":
+          keystone?.restoreSingleWing?.("left", true);
+          pushLog("ZONE", "รวมปีกซ้ายกลับเป็นปีกแบบเดิม");
+          broadcastState();
+          break;
+        case "SET_GROUP_UNIFIED_MODE":
+          keystone?.setGroupUnifiedMode?.(msg.groupId || "left_box", Boolean(msg.unifiedMode));
+          pushLog("ZONE", msg.unifiedMode ? "ปีกซ้าย 3 ด้าน: ภาพเดียวคลุมทั้ง 3 ด้าน" : "ปีกซ้าย 3 ด้าน: ซ้ำภาพเดียวกันทุกด้าน");
           broadcastState();
           break;
         case "REMOVE_CUSTOM_SURFACE":
@@ -1175,6 +1207,7 @@
           break;
         case "TOGGLE_TEST_GRID":
           fx.showTestGrid = typeof msg.value === "boolean" ? msg.value : !fx.showTestGrid;
+          keystone?.setTestGridActive?.(fx.showTestGrid);
           pushLog("ZONE", `Test Grid: ${fx.showTestGrid ? "ON" : "OFF"}`);
           broadcastState();
           break;
@@ -1239,8 +1272,8 @@
       if (key === "ArrowDown") { ev.preventDefault(); keystone.nudgeSelected(0, step); return; }
       if (key === "Tab") { ev.preventDefault(); keystone.selectNextPoint?.(); return; }
       if (key === "1") { ev.preventDefault(); keystone.setActiveZone?.("center"); return; }
-      if (key === "2") { ev.preventDefault(); keystone.setActiveZone?.("left"); return; }
-      if (key === "3") { ev.preventDefault(); keystone.setActiveZone?.("right"); return; }
+      if (key === "2") { ev.preventDefault(); keystone.selectWing?.("left"); return; }
+      if (key === "3") { ev.preventDefault(); keystone.selectWing?.("right"); return; }
       if (key === "4") { ev.preventDefault(); keystone.setActiveZone?.("platform"); return; }
       if (key === "k" || key === "K") {
         ev.preventDefault();
@@ -1908,10 +1941,12 @@
               if (mediaEntry?.el) {
                 const isReady = mediaEntry.type === "video" ? mediaEntry.el.readyState >= 2 : mediaEntry.el.complete;
                 if (isReady) {
+                  c2d.globalAlpha = vis;
                   try { drawCover(c2d, mediaEntry.el, sw, sh); } catch (_) {}
                 }
               }
               if (procCanvas) {
+                c2d.globalAlpha = 1.0;
                 try { drawCover(c2d, procCanvas, sw, sh); } catch (_) {}
               }
             }

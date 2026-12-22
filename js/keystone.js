@@ -373,9 +373,12 @@
 
       this.active = false;
       this.activeZoneId = this.zonesMeta[0]?.id || "center";
+      this.overlaySelectedWing = "left"; // 'left' | 'right' for quick Flat vs Isometric switch in [C] overlay
       this.editMode = "corners"; // 'corners' | 'mask' | 'content'
       this.activeCueId = 0;
       this.snapEnabled = true;
+      this.groupMoveEnabled = true;
+      this.testGridActive = false;
       this.lastSnapPt = null; // { x, y } in normalized coords while snapping
       this.selectedPointIdx = 0;
       this.dragging = null; // { zoneId, mode, idx }
@@ -424,6 +427,7 @@
       }
 
       this.applyAllTransforms();
+      this.bindBannerEvents();
       window.addEventListener("resize", () => this.applyAllTransforms());
       window.addEventListener("pointermove", (ev) => this.handleWindowMoveDrag(ev));
       const endMove = () => this.endWindowMoveDrag();
@@ -444,13 +448,22 @@
         if (!this.moveDrag.moved && Math.hypot(dxPx, dyPx) < 2) return;
         this.moveDrag.moved = true;
         const cid = String(this.activeCueId ?? 0);
-        if (!z.contentByCue) z.contentByCue = {};
-        z.contentByCue[cid] = this.normalizeFit({
+        const nextFit = this.normalizeFit({
           scale: this.moveDrag.startFit.scale,
           x: this.moveDrag.startFit.x + dxPx / Math.max(10, this.moveDrag.wc),
           y: this.moveDrag.startFit.y + dyPx / Math.max(10, this.moveDrag.hc)
         });
-        this.applyZoneTransform(z);
+        if (z.unifiedGroup && z.unifiedMode) {
+          for (const m of this.getUnifiedGroupMembers(z.unifiedGroup)) {
+            if (!m.contentByCue) m.contentByCue = {};
+            m.contentByCue[cid] = { ...nextFit };
+          }
+          this.refreshUnifiedGroup(z.unifiedGroup);
+        } else {
+          if (!z.contentByCue) z.contentByCue = {};
+          z.contentByCue[cid] = nextFit;
+          this.applyZoneTransform(z);
+        }
         this.updateOverlayGeometry();
         return;
       }
@@ -461,6 +474,32 @@
       const rawDy = ny - this.moveDrag.startY;
       if (!this.moveDrag.moved && Math.hypot(rawDx * vw, rawDy * vh) < 2) return;
       this.moveDrag.moved = true;
+
+      if (this.moveDrag.kind === "group_move" && this.moveDrag.startMemberCorners) {
+        const allStart = Object.values(this.moveDrag.startMemberCorners).flat();
+        const minDx = Math.max(...allStart.map((c) => -0.25 - c.x));
+        const maxDx = Math.min(...allStart.map((c) => 1.25 - c.x));
+        const minDy = Math.max(...allStart.map((c) => -0.25 - c.y));
+        const maxDy = Math.min(...allStart.map((c) => 1.25 - c.y));
+        const dx = Math.max(minDx, Math.min(maxDx, rawDx));
+        const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+        for (const [mid, sc] of Object.entries(this.moveDrag.startMemberCorners)) {
+          const mz = this.zones[mid];
+          if (!mz) continue;
+          for (let i = 0; i < 4; i++) {
+            mz.corners[i].x = sc[i].x + dx;
+            mz.corners[i].y = sc[i].y + dy;
+          }
+          if (!(mz.unifiedGroup && mz.unifiedMode && !this.testGridActive)) {
+            this.applyZoneTransform(mz);
+          }
+        }
+        if (z.unifiedGroup && z.unifiedMode && !this.testGridActive) {
+          this.refreshUnifiedGroup(z.unifiedGroup);
+        }
+        this.updateOverlayGeometry();
+        return;
+      }
 
       const sc = this.moveDrag.startCorners;
       const minDx = Math.max(...sc.map((c) => -0.25 - c.x));
@@ -474,7 +513,11 @@
         z.corners[i].x = sc[i].x + dx;
         z.corners[i].y = sc[i].y + dy;
       }
-      this.applyZoneTransform(z);
+      if (z.unifiedGroup && z.unifiedMode && !this.testGridActive) {
+        this.refreshUnifiedGroup(z.unifiedGroup);
+      } else {
+        this.applyZoneTransform(z);
+      }
       this.updateOverlayGeometry();
     }
 
@@ -505,10 +548,24 @@
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 720;
       const dst = z.corners.map((c) => [c.x * vw, c.y * vh]);
-      const polyPts =
-        z.warpMode === "upright" && z.H && Array.isArray(z.mask) && z.mask.length >= 3
-          ? z.mask.map((p) => applyHomographyPt(z.H, p.x * z.stageW, p.y * z.stageH))
+      const isUnified = this.isUnifiedActive(z);
+      let polyPts;
+      if (isUnified) {
+        const gbox = this.getUnifiedGroupBox(z.unifiedGroup, vw, vh);
+        polyPts = gbox
+          ? [
+              [gbox.minX, gbox.minY],
+              [gbox.maxX, gbox.minY],
+              [gbox.maxX, gbox.maxY],
+              [gbox.minX, gbox.maxY]
+            ]
           : dst;
+      } else {
+        polyPts =
+          z.warpMode === "upright" && z.H && Array.isArray(z.mask) && z.mask.length >= 3
+            ? z.mask.map((p) => applyHomographyPt(z.H, p.x * z.stageW, p.y * z.stageH))
+            : dst;
+      }
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (const [px, py] of polyPts) {
         if (px < minX) minX = px;
@@ -524,7 +581,12 @@
       let wc = bw;
       let hc = bh;
       let baseScale = 1.0;
-      if (z.warpMode === "upright") {
+      if (isUnified) {
+        const sBox = Math.max(bw / z.stageW, bh / z.stageH);
+        wc = z.stageW * sBox;
+        hc = z.stageH * sBox;
+        baseScale = 1.0;
+      } else if (z.warpMode === "upright") {
         const sBox = Math.max(bw / z.stageW, bh / z.stageH);
         wc = z.stageW * sBox;
         hc = z.stageH * sBox;
@@ -586,6 +648,9 @@
       const numMatch = /_(\d+)$/.exec(id);
       if (numMatch) this.customCounter = Math.max(this.customCounter, Number(numMatch[1]));
       const colorIdx = Object.keys(this.zones).length % CUSTOM_PALETTE.length;
+      const isLeftBoxLegacy = id === "left_box_top" || id === "left_box_left" || id === "left_box_right";
+      const isRightBoxLegacy = id === "right_box_top" || id === "right_box_left" || id === "right_box_right";
+      const inferredGroup = isLeftBoxLegacy ? "left_box" : isRightBoxLegacy ? "right_box" : null;
       const z = {
         id,
         label: cfg.label || `หน้าฉาก ${this.customCounter || 1}`,
@@ -596,7 +661,9 @@
         stageW,
         stageH,
         isCustom: true,
-        source: cfg.source || "left",
+        source: cfg.source || (isRightBoxLegacy ? "right" : "left"),
+        unifiedGroup: typeof cfg.unifiedGroup === "string" ? cfg.unifiedGroup : inferredGroup,
+        unifiedMode: typeof cfg.unifiedMode === "boolean" ? cfg.unifiedMode : Boolean(inferredGroup),
         brightness: Number.isFinite(Number(cfg.brightness)) ? Number(cfg.brightness) : 1.0,
         edgeGlow: Boolean(cfg.edgeGlow),
         enabled: cfg.enabled !== false,
@@ -710,6 +777,276 @@
       return [fTop, fLeft, fRight];
     }
 
+    getWingBoxIds(side) {
+      const s = side === "right" ? "right" : "left";
+      return [`${s}_box_top`, `${s}_box_left`, `${s}_box_right`];
+    }
+
+    getWingGroupId(side) {
+      return side === "right" ? "right_box" : "left_box";
+    }
+
+    isWingIso(side) {
+      return this.getWingBoxIds(side).some((id) => Boolean(this.zones[id]));
+    }
+
+    selectWing(side) {
+      const s = side === "right" ? "right" : "left";
+      this.overlaySelectedWing = s;
+      const targetId = this.isWingIso(s) ? `${s}_box_left` : s;
+      if (this.zones[targetId]) {
+        this.activeZoneId = targetId;
+        this.selectedPointIdx = 0;
+      }
+      this.rebuildOverlay();
+      this.onChange(this.exportState());
+    }
+
+    splitWingTo3Faces(side = "left", persist = true) {
+      const s = side === "right" ? "right" : "left";
+      const groupId = this.getWingGroupId(s);
+      const boxIds = this.getWingBoxIds(s);
+      const wingLabel = s === "right" ? "ปีกขวา" : "ปีกซ้าย";
+      const colors = s === "right" ? ["#fb7185", "#f43f5e", "#f97316"] : ["#4ade80", "#22c55e", "#14b8a6"];
+      const wingZ = this.zones[s];
+      let minX = s === "right" ? 0.77 : 0.01;
+      let maxX = s === "right" ? 0.99 : 0.23;
+      let minY = 0.44;
+      let maxY = 0.96;
+      if (wingZ && Array.isArray(wingZ.corners) && wingZ.corners.length === 4) {
+        const xs = wingZ.corners.map((c) => c.x);
+        const ys = wingZ.corners.map((c) => c.y);
+        const x0 = Math.min(...xs);
+        const x1 = Math.max(...xs);
+        const y0 = Math.min(...ys);
+        const y1 = Math.max(...ys);
+        if (x1 - x0 >= 0.05 && y1 - y0 >= 0.05) {
+          minX = x0;
+          maxX = x1;
+          minY = y0;
+          maxY = y1;
+        }
+      }
+
+      for (const id of boxIds) {
+        if (this.zones[id]) this.removeCustomSurface(id, false);
+      }
+
+      const h = maxY - minY;
+      const cx = (minX + maxX) * 0.5;
+      // 3 vertex-snapped box faces (Top + Left-front + Right-front) sharing exact corners
+      const T = { x: cx, y: minY };
+      const LT = { x: minX, y: minY + h * 0.2 };
+      const RT = { x: maxX, y: minY + h * 0.2 };
+      const C = { x: cx, y: minY + h * 0.4 };
+      const LB = { x: minX, y: minY + h * 0.8 };
+      const CB = { x: cx, y: maxY };
+      const RB = { x: maxX, y: minY + h * 0.8 };
+
+      if (wingZ) wingZ.enabled = false;
+      this.overlaySelectedWing = s;
+
+      // All 3 faces bind source:s + unifiedGroup + unifiedMode:true
+      // so ONE giant continuous image/video spans seamlessly across all 3 faces (0ms drift).
+      const fTop = this.addCustomSurface(
+        {
+          id: boxIds[0],
+          label: `${wingLabel} · บน`,
+          color: colors[0],
+          source: s,
+          unifiedGroup: groupId,
+          unifiedMode: true,
+          brightness: 1.0,
+          edgeGlow: false,
+          warpMode: "warp",
+          corners: [T, RT, C, LT]
+        },
+        false
+      );
+      const fLeft = this.addCustomSurface(
+        {
+          id: boxIds[1],
+          label: `${wingLabel} · ซ้าย`,
+          color: colors[1],
+          source: s,
+          unifiedGroup: groupId,
+          unifiedMode: true,
+          brightness: 1.0,
+          edgeGlow: false,
+          warpMode: "warp",
+          corners: [LT, C, CB, LB]
+        },
+        false
+      );
+      const fRight = this.addCustomSurface(
+        {
+          id: boxIds[2],
+          label: `${wingLabel} · ขวา`,
+          color: colors[2],
+          source: s,
+          unifiedGroup: groupId,
+          unifiedMode: true,
+          brightness: 1.0,
+          edgeGlow: false,
+          warpMode: "warp",
+          corners: [C, RT, RB, CB]
+        },
+        false
+      );
+
+      this.activeZoneId = fLeft.id;
+      this.editMode = "corners";
+      this.applyAllTransforms();
+      if (persist) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
+      return [fTop, fLeft, fRight];
+    }
+
+    restoreSingleWing(side = "left", persist = true) {
+      const s = side === "right" ? "right" : "left";
+      for (const id of this.getWingBoxIds(s)) {
+        if (this.zones[id]) this.removeCustomSurface(id, false);
+      }
+      if (this.zones[s]) {
+        this.zones[s].enabled = true;
+        this.activeZoneId = s;
+      }
+      this.overlaySelectedWing = s;
+      this.editMode = "corners";
+      this.applyAllTransforms();
+      if (persist) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
+    }
+
+    splitLeftWingTo3Faces(persist = true) {
+      return this.splitWingTo3Faces("left", persist);
+    }
+
+    restoreSingleLeftWing(persist = true) {
+      return this.restoreSingleWing("left", persist);
+    }
+
+    isUnifiedActive(z) {
+      return Boolean(z && z.isCustom && z.unifiedGroup && z.unifiedMode && !this.testGridActive);
+    }
+
+    getUnifiedGroupMembers(groupId) {
+      if (!groupId) return [];
+      return Object.values(this.zones).filter((other) => other.isCustom && other.unifiedGroup === groupId);
+    }
+
+    getUnifiedGroupBox(groupId, vw, vh) {
+      const members = this.getUnifiedGroupMembers(groupId);
+      if (!members.length) return null;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const m of members) {
+        if (!Array.isArray(m.corners)) continue;
+        for (const c of m.corners) {
+          const px = c.x * vw;
+          const py = c.y * vh;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+      if (!Number.isFinite(minX)) return null;
+      return { minX, maxX, minY, maxY };
+    }
+
+    refreshUnifiedGroup(groupId) {
+      if (!groupId) return;
+      for (const m of this.getUnifiedGroupMembers(groupId)) {
+        this.applyZoneTransform(m);
+      }
+    }
+
+    setGroupUnifiedMode(groupId, unifiedMode) {
+      const members = this.getUnifiedGroupMembers(groupId);
+      if (!members.length) return;
+      const modeBool = Boolean(unifiedMode);
+      for (const m of members) {
+        m.unifiedMode = modeBool;
+      }
+      this.applyAllTransforms();
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    setGroupMoveEnabled(enabled) {
+      this.groupMoveEnabled = Boolean(enabled);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    setBatchZoneCorners(updates) {
+      if (!updates || typeof updates !== "object") return;
+      const unifiedGroupsToRefresh = new Set();
+      for (const [zoneId, corners] of Object.entries(updates)) {
+        const z = this.zones[zoneId];
+        if (!z || !Array.isArray(corners) || corners.length !== 4) continue;
+        z.corners = corners.map((c) => ({
+          x: Math.max(-0.25, Math.min(1.25, Number(c.x) || 0)),
+          y: Math.max(-0.25, Math.min(1.25, Number(c.y) || 0))
+        }));
+        if (z.unifiedGroup && z.unifiedMode && !this.testGridActive) {
+          unifiedGroupsToRefresh.add(z.unifiedGroup);
+        } else {
+          this.applyZoneTransform(z);
+        }
+      }
+      for (const gid of unifiedGroupsToRefresh) {
+        this.refreshUnifiedGroup(gid);
+      }
+      this.rebuildOverlay();
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    setTestGridActive(active) {
+      const next = Boolean(active);
+      if (this.testGridActive === next) return;
+      this.testGridActive = next;
+      this.applyAllTransforms();
+    }
+
+    isSourceReferencedByEnabledCustom(zoneId) {
+      for (const other of Object.values(this.zones)) {
+        if (other.isCustom && other.enabled && other.source === zoneId) return true;
+      }
+      return false;
+    }
+
+    refreshBuiltInSourceVisibility() {
+      for (const id of this.builtInIds) {
+        const bz = this.zones[id];
+        if (!bz || !bz.containerEl) continue;
+        this.applyZoneVisibility(bz);
+      }
+    }
+
+    applyZoneVisibility(z) {
+      if (!z || !z.containerEl) return;
+      if (z.enabled) {
+        z.containerEl.style.display = "block";
+        z.containerEl.style.visibility = "visible";
+        z.containerEl.style.opacity = "";
+      } else if (!z.isCustom && this.isSourceReferencedByEnabledCustom(z.id)) {
+        // Keep disabled source container mounted with visibility:hidden so Chromium keeps decoding its <video>
+        z.containerEl.style.display = "block";
+        z.containerEl.style.visibility = "hidden";
+        z.containerEl.style.opacity = "0";
+      } else {
+        z.containerEl.style.display = "none";
+        z.containerEl.style.visibility = "visible";
+        z.containerEl.style.opacity = "";
+      }
+    }
+
     removeCustomSurface(zoneId, persist = true) {
       const z = this.zones[zoneId];
       if (!z || !z.isCustom) return false;
@@ -720,6 +1057,7 @@
       if (this.activeZoneId === zoneId) {
         this.activeZoneId = this.builtInIds[0] || Object.keys(this.zones)[0] || "center";
       }
+      this.refreshBuiltInSourceVisibility();
       this.rebuildOverlay();
       if (persist) {
         this.saveState();
@@ -770,6 +1108,7 @@
       }
       if (typeof patch.edgeGlow === "boolean") z.edgeGlow = patch.edgeGlow;
       this.applyZoneTransform(z);
+      this.refreshBuiltInSourceVisibility();
       this.saveState();
       this.onChange(this.exportState());
     }
@@ -789,6 +1128,8 @@
           color: z.color,
           isCustom: Boolean(z.isCustom),
           source: z.source || z.id,
+          unifiedGroup: z.unifiedGroup || null,
+          unifiedMode: Boolean(z.unifiedMode),
           brightness: Number((z.brightness ?? 1.0).toFixed(2)),
           edgeGlow: Boolean(z.edgeGlow),
           enabled: Boolean(z.enabled),
@@ -805,6 +1146,7 @@
         editMode: this.editMode,
         activeCueId: this.activeCueId,
         snapEnabled: this.snapEnabled,
+        groupMoveEnabled: this.groupMoveEnabled,
         zoneOrder,
         zones: zonesOut
       };
@@ -841,6 +1183,16 @@
         if (typeof incoming.label === "string" && incoming.label.trim() && z.isCustom) z.label = incoming.label;
         if (typeof incoming.color === "string" && z.isCustom) z.color = incoming.color;
         if (["center", "left", "right", "platform"].includes(incoming.source)) z.source = incoming.source;
+        if (z.isCustom) {
+          if (typeof incoming.unifiedGroup === "string" || incoming.unifiedGroup === null) {
+            z.unifiedGroup = incoming.unifiedGroup;
+            updated = true;
+          }
+          if (typeof incoming.unifiedMode === "boolean") {
+            z.unifiedMode = incoming.unifiedMode;
+            updated = true;
+          }
+        }
         if (Number.isFinite(Number(incoming.brightness))) {
           z.brightness = Math.max(0.35, Math.min(1.4, Number(incoming.brightness)));
         }
@@ -878,6 +1230,9 @@
       }
       if (typeof data.snapEnabled === "boolean") {
         this.snapEnabled = data.snapEnabled;
+      }
+      if (typeof data.groupMoveEnabled === "boolean") {
+        this.groupMoveEnabled = data.groupMoveEnabled;
       }
       if (typeof data.preset === "string" && this.presets[data.preset]) {
         this.currentPreset = data.preset;
@@ -970,6 +1325,8 @@
     setActiveZone(zoneId) {
       if (!this.zones[zoneId]) return;
       this.activeZoneId = zoneId;
+      if (zoneId === "left" || zoneId.startsWith("left_box_")) this.overlaySelectedWing = "left";
+      else if (zoneId === "right" || zoneId.startsWith("right_box_")) this.overlaySelectedWing = "right";
       this.selectedPointIdx = 0;
       this.rebuildOverlay();
       this.onChange(this.exportState());
@@ -988,6 +1345,7 @@
       if (!z) return;
       z.enabled = Boolean(enabled);
       this.applyZoneTransform(z);
+      this.refreshBuiltInSourceVisibility();
       this.rebuildOverlay();
       this.saveState();
       this.onChange(this.exportState());
@@ -1000,7 +1358,11 @@
         x: Math.max(-0.25, Math.min(1.25, Number(c.x) || 0)),
         y: Math.max(-0.25, Math.min(1.25, Number(c.y) || 0))
       }));
-      this.applyZoneTransform(z);
+      if (z.unifiedGroup && z.unifiedMode && !this.testGridActive) {
+        this.refreshUnifiedGroup(z.unifiedGroup);
+      } else {
+        this.applyZoneTransform(z);
+      }
       this.rebuildOverlay();
       this.saveState();
       this.onChange(this.exportState());
@@ -1048,9 +1410,18 @@
       const z = this.zones[zoneId];
       if (!z) return;
       const cid = String(cueId ?? this.activeCueId ?? 0);
-      if (!z.contentByCue) z.contentByCue = {};
-      z.contentByCue[cid] = this.normalizeFit(fit);
-      this.applyZoneTransform(z);
+      const norm = this.normalizeFit(fit);
+      if (z.unifiedGroup && z.unifiedMode) {
+        for (const m of this.getUnifiedGroupMembers(z.unifiedGroup)) {
+          if (!m.contentByCue) m.contentByCue = {};
+          m.contentByCue[cid] = { ...norm };
+        }
+        this.refreshUnifiedGroup(z.unifiedGroup);
+      } else {
+        if (!z.contentByCue) z.contentByCue = {};
+        z.contentByCue[cid] = norm;
+        this.applyZoneTransform(z);
+      }
       this.saveState();
       this.onChange(this.exportState());
     }
@@ -1059,12 +1430,16 @@
       const z = this.zones[zoneId];
       if (!z) return;
       const norm = this.normalizeFit(fit);
-      if (!z.contentByCue) z.contentByCue = {};
       const ids = Array.isArray(cueIds) && cueIds.length ? cueIds : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-      for (const cid of ids) {
-        z.contentByCue[String(cid)] = { ...norm };
+      const targets = z.unifiedGroup && z.unifiedMode ? this.getUnifiedGroupMembers(z.unifiedGroup) : [z];
+      for (const m of targets) {
+        if (!m.contentByCue) m.contentByCue = {};
+        for (const cid of ids) {
+          m.contentByCue[String(cid)] = { ...norm };
+        }
       }
-      this.applyZoneTransform(z);
+      if (z.unifiedGroup && z.unifiedMode) this.refreshUnifiedGroup(z.unifiedGroup);
+      else this.applyZoneTransform(z);
       this.saveState();
       this.onChange(this.exportState());
     }
@@ -1073,8 +1448,15 @@
       const z = this.zones[zoneId];
       if (!z) return;
       const cid = String(cueId ?? this.activeCueId ?? 0);
-      if (z.contentByCue) delete z.contentByCue[cid];
-      this.applyZoneTransform(z);
+      if (z.unifiedGroup && z.unifiedMode) {
+        for (const m of this.getUnifiedGroupMembers(z.unifiedGroup)) {
+          if (m.contentByCue) delete m.contentByCue[cid];
+        }
+        this.refreshUnifiedGroup(z.unifiedGroup);
+      } else {
+        if (z.contentByCue) delete z.contentByCue[cid];
+        this.applyZoneTransform(z);
+      }
       this.saveState();
       this.onChange(this.exportState());
     }
@@ -1116,7 +1498,42 @@
         z.HInv = invert3x3(H);
       }
 
-      if (z.warpMode === "upright" && z.H) {
+      if (this.isUnifiedActive(z)) {
+        // Unified Single-Image Box Projection: all faces in the group share ONE exact bounding transform
+        // and clip strictly to each face's 4-corner polygon, so ONE giant brain/video spans all 3 faces seamlessly.
+        const gbox = this.getUnifiedGroupBox(z.unifiedGroup, vw, vh);
+        if (gbox) {
+          const bw = Math.max(8, gbox.maxX - gbox.minX);
+          const bh = Math.max(8, gbox.maxY - gbox.minY);
+          const cx = (gbox.minX + gbox.maxX) * 0.5;
+          const cy = (gbox.minY + gbox.maxY) * 0.5;
+          const sBox = Math.max(bw / z.stageW, bh / z.stageH);
+          const tx = cx - (z.stageW * sBox) * 0.5;
+          const ty = cy - (z.stageH * sBox) * 0.5;
+
+          z.containerEl.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${sBox.toFixed(6)})`;
+
+          // Slight 0.6px outward bleed from face centroid kills subpixel hairline seams along shared edges
+          const fcx = (dst[0][0] + dst[1][0] + dst[2][0] + dst[3][0]) * 0.25;
+          const fcy = (dst[0][1] + dst[1][1] + dst[2][1] + dst[3][1]) * 0.25;
+          const clipPts = dst
+            .map(([px, py]) => {
+              const vx = px - fcx;
+              const vy = py - fcy;
+              const vlen = Math.hypot(vx, vy) || 1;
+              const ex = px + (vx / vlen) * 0.6;
+              const ey = py + (vy / vlen) * 0.6;
+              const lxPct = ((ex - tx) / (z.stageW * sBox)) * 100;
+              const lyPct = ((ey - ty) / (z.stageH * sBox)) * 100;
+              return `${lxPct.toFixed(3)}% ${lyPct.toFixed(3)}%`;
+            })
+            .join(", ");
+          const allowOverflow = z.clipToFrame === false;
+          z.containerEl.classList?.toggle?.("no-clip-zone", allowOverflow);
+          z.containerEl.style.clipPath = allowOverflow ? "none" : `polygon(${clipPts})`;
+          this.applyInnerContentTransform(z, 1.0);
+        }
+      } else if (z.warpMode === "upright" && z.H) {
         // Upright Mask/Crop mode: keep image 100% upright & 1:1 un-stretched, clipped to exact slanted/8-pt frame
         const polyPts =
           Array.isArray(z.mask) && z.mask.length >= 3
@@ -1185,7 +1602,7 @@
         z.containerEl.style.filter = targetFilter;
       }
       z.containerEl.classList?.toggle?.("edge-glow-zone", Boolean(z.edgeGlow));
-      z.containerEl.style.display = z.enabled ? "block" : "none";
+      this.applyZoneVisibility(z);
     }
 
     applyAllTransforms() {
@@ -1237,12 +1654,20 @@
         const box = this.getZoneContentScreenBox(z);
         const cur = this.getZoneContentFit(z, this.activeCueId);
         const cid = String(this.activeCueId ?? 0);
-        if (!z.contentByCue) z.contentByCue = {};
-        z.contentByCue[cid] = this.normalizeFit({
+        const nextFit = this.normalizeFit({
           scale: cur.scale,
           x: cur.x + dxPx / Math.max(10, box.wc),
           y: cur.y + dyPx / Math.max(10, box.hc)
         });
+        if (z.unifiedGroup && z.unifiedMode) {
+          for (const m of this.getUnifiedGroupMembers(z.unifiedGroup)) {
+            if (!m.contentByCue) m.contentByCue = {};
+            m.contentByCue[cid] = { ...nextFit };
+          }
+        } else {
+          if (!z.contentByCue) z.contentByCue = {};
+          z.contentByCue[cid] = nextFit;
+        }
       } else if (this.editMode === "corners") {
         const spec = RECT_8_HANDLES[this.selectedPointIdx % RECT_8_HANDLES.length];
         if (spec.type === "corner") {
@@ -1264,7 +1689,11 @@
           mp.y = Math.max(0, Math.min(1, st.y / z.stageH));
         }
       }
-      this.applyZoneTransform(z);
+      if (z.unifiedGroup && z.unifiedMode && !this.testGridActive) {
+        this.refreshUnifiedGroup(z.unifiedGroup);
+      } else {
+        this.applyZoneTransform(z);
+      }
       this.updateOverlayGeometry();
       this.saveState();
       this.onChange(this.exportState());
@@ -1273,6 +1702,49 @@
     updateHandleSelection() {
       this.handleEls.forEach((h, i) => {
         h.classList.toggle("selected", i === this.selectedPointIdx);
+      });
+    }
+
+    bindBannerEvents() {
+      if (!this.bannerEl || this.bannerBound) return;
+      this.bannerBound = true;
+      this.bannerEl.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation();
+      });
+      this.bannerEl.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button");
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        if (btn.dataset.ovWing) {
+          this.selectWing(btn.dataset.ovWing);
+          return;
+        }
+        if (btn.dataset.ovShape) {
+          const wing = this.overlaySelectedWing === "right" ? "right" : "left";
+          if (btn.dataset.ovShape === "iso") {
+            this.splitWingTo3Faces(wing, true);
+          } else {
+            this.restoreSingleWing(wing, true);
+          }
+          return;
+        }
+        if (btn.dataset.ovUnified) {
+          const wing = this.overlaySelectedWing === "right" ? "right" : "left";
+          const gid = this.getWingGroupId(wing);
+          const members = this.getUnifiedGroupMembers(gid);
+          if (members.length) {
+            const nextUnified = !members[0].unifiedMode;
+            this.setGroupUnifiedMode(gid, nextUnified);
+          }
+          return;
+        }
+        if (btn.dataset.ovGmove) {
+          this.setGroupMoveEnabled(!this.groupMoveEnabled);
+          this.rebuildOverlay();
+          return;
+        }
       });
     }
 
@@ -1290,14 +1762,37 @@
       if (this.bannerEl && activeZ) {
         const modeTxt =
           this.editMode === "content"
-            ? "ลาก/ย่อขยายวิดีโอแบบ CANVA (ดับเบิลคลิกสลับกลับ)"
+            ? "ลาก/ย่อขยายวิดีโอ (ดับเบิลคลิกสลับกลับ)"
             : this.editMode === "mask"
-            ? `ดัดรูปอิสระ (${activeZ.mask.length} จุด MASK)`
-            : "ดึงกรอบสี่เหลี่ยม 8 จุด (CORNERS)";
+            ? `ดัดรูป (${activeZ.mask.length} จุด MASK)`
+            : "ดึงกรอบ 8 จุด";
+        const selWing = this.overlaySelectedWing === "right" ? "right" : "left";
+        const selWingIso = this.isWingIso(selWing);
+        const selMembers = selWingIso ? this.getUnifiedGroupMembers(this.getWingGroupId(selWing)) : [];
+        const selUnified = selMembers.length > 0 && Boolean(selMembers[0].unifiedMode);
+        const wingAccent = selWing === "right" ? "#fb7185" : "#4ade80";
+
         this.bannerEl.innerHTML =
-          `<strong>MULTI-ZONE MAPPING · <span style="color:${activeZ.color}">${activeZ.label}</span> · ${modeTxt}</strong><br />` +
-          `<kbd>1-4</kbd> เลือกโซน · <kbd>K</kbd> สลับกรอบ/ดัดรูป · <kbd>V</kbd>/ดับเบิลคลิก ลากวิดีโอแบบ Canva · ` +
-          `<kbd>Tab</kbd>+<kbd>ลูกศร</kbd> · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก`;
+          `<div class="ks-banner-head">` +
+          `<strong>MAPPING · <span style="color:${activeZ.color}">${activeZ.label}</span> · ${modeTxt}</strong>` +
+          `<span class="ks-banner-hint"><kbd>2</kbd> ซ้าย · <kbd>3</kbd> ขวา · ลากกลางกล่อง = ย้ายทั้ง 3 ด้าน (<kbd>Alt</kbd> แยก) · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก</span>` +
+          `</div>` +
+          `<div class="ks-banner-controls">` +
+          `<div class="ks-pill-group">` +
+          `<button type="button" class="ks-pill${selWing === "left" ? " active green" : ""}" data-ov-wing="left">ปีกซ้าย${this.isWingIso("left") ? " (3D)" : ""}</button>` +
+          `<button type="button" class="ks-pill${selWing === "right" ? " active rose" : ""}" data-ov-wing="right">ปีกขวา${this.isWingIso("right") ? " (3D)" : ""}</button>` +
+          `</div>` +
+          `<span class="ks-sep"></span>` +
+          `<div class="ks-pill-group">` +
+          `<button type="button" class="ks-pill${!selWingIso ? " active" : ""}" data-ov-shape="flat">ปีกแบบเดิม</button>` +
+          `<button type="button" class="ks-pill${selWingIso ? " active" : ""}" style="${selWingIso ? `border-color:${wingAccent};color:${wingAccent};` : ""}" data-ov-shape="iso">ลูกบาศก์ Isometric</button>` +
+          `</div>` +
+          (selWingIso
+            ? `<span class="ks-sep"></span>` +
+              `<button type="button" class="ks-pill${selUnified ? " active" : ""}" data-ov-unified="toggle">${selUnified ? "ภาพเดียวคลุม 3 ด้าน" : "ซ้ำทุกด้าน"}</button>` +
+              `<button type="button" class="ks-pill${this.groupMoveEnabled ? " active" : ""}" data-ov-gmove="toggle">${this.groupMoveEnabled ? "ย้ายทั้งบล็อก: เปิด" : "ย้ายแยกด้าน"}</button>`
+            : "") +
+          `</div>`;
       }
 
       const isMask = this.editMode === "mask";
@@ -1358,13 +1853,22 @@
             const curDist = Math.max(6, Math.hypot(ev.clientX - this.dragging.vidCx, ev.clientY - this.dragging.vidCy));
             const nextScale = this.dragging.startFit.scale * (curDist / this.dragging.startDist);
             const cid = String(this.activeCueId ?? 0);
-            if (!activeZ.contentByCue) activeZ.contentByCue = {};
-            activeZ.contentByCue[cid] = this.normalizeFit({
+            const nextFit = this.normalizeFit({
               scale: nextScale,
               x: this.dragging.startFit.x,
               y: this.dragging.startFit.y
             });
-            this.applyZoneTransform(activeZ);
+            if (activeZ.unifiedGroup && activeZ.unifiedMode) {
+              for (const m of this.getUnifiedGroupMembers(activeZ.unifiedGroup)) {
+                if (!m.contentByCue) m.contentByCue = {};
+                m.contentByCue[cid] = { ...nextFit };
+              }
+              this.refreshUnifiedGroup(activeZ.unifiedGroup);
+            } else {
+              if (!activeZ.contentByCue) activeZ.contentByCue = {};
+              activeZ.contentByCue[cid] = nextFit;
+              this.applyZoneTransform(activeZ);
+            }
             this.updateOverlayGeometry();
             return;
           }
@@ -1394,7 +1898,11 @@
               activeZ.mask[i].y = Math.max(0, Math.min(1, st.y / activeZ.stageH));
             }
           }
-          this.applyZoneTransform(activeZ);
+          if (activeZ.unifiedGroup && activeZ.unifiedMode && !this.testGridActive) {
+            this.refreshUnifiedGroup(activeZ.unifiedGroup);
+          } else {
+            this.applyZoneTransform(activeZ);
+          }
           this.updateOverlayGeometry();
         });
 
@@ -1450,7 +1958,8 @@
 
         const cx = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4;
         const cy = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
-        svgMarkup += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" fill="${z.color}" fill-opacity="${z.enabled ? 0.92 : 0.4}" font-size="13" font-family="monospace" font-weight="700" text-anchor="middle" dominant-baseline="middle" style="pointer-events:none;">${z.id.toUpperCase()}${z.enabled ? "" : " (OFF)"}</text>`;
+        const overlayLabel = z.isCustom ? z.label : z.id.toUpperCase();
+        svgMarkup += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" fill="${z.color}" fill-opacity="${z.enabled ? 0.92 : 0.4}" font-size="13" font-family="monospace" font-weight="700" text-anchor="middle" dominant-baseline="middle" style="pointer-events:none;">${overlayLabel}${z.enabled ? "" : " (OFF)"}</text>`;
       }
 
       const activeZ = this.getZone(this.activeZoneId);
@@ -1506,14 +2015,31 @@
           }
           const vw = window.innerWidth || 1280;
           const vh = window.innerHeight || 720;
-          this.moveDrag = {
-            kind: "zone_move",
-            zoneId: zid,
-            startX: ev.clientX / vw,
-            startY: ev.clientY / vh,
-            startCorners: clonePtList(this.zones[zid].corners),
-            moved: false
-          };
+          const z = this.zones[zid];
+          const moveWholeGroup = Boolean(z.unifiedGroup && this.groupMoveEnabled && !ev.altKey);
+          if (moveWholeGroup) {
+            const startMemberCorners = {};
+            for (const m of this.getUnifiedGroupMembers(z.unifiedGroup)) {
+              startMemberCorners[m.id] = clonePtList(m.corners);
+            }
+            this.moveDrag = {
+              kind: "group_move",
+              zoneId: zid,
+              startX: ev.clientX / vw,
+              startY: ev.clientY / vh,
+              startMemberCorners,
+              moved: false
+            };
+          } else {
+            this.moveDrag = {
+              kind: "zone_move",
+              zoneId: zid,
+              startX: ev.clientX / vw,
+              startY: ev.clientY / vh,
+              startCorners: clonePtList(z.corners),
+              moved: false
+            };
+          }
         });
         poly.addEventListener("dblclick", (ev) => {
           const zid = poly.getAttribute("data-zone");

@@ -4,7 +4,7 @@
  */
 window.SV_CONFIG = {
   projectTitle: "Silenced Voices",
-  version: "v79",
+  version: "v83",
 
   stage: {
     // Logical drawing resolution of Center Backdrop surface

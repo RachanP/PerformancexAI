@@ -83,6 +83,10 @@
   const zonesSnapBtn = document.getElementById("zones-snap-btn");
   const zonesProjOverlayBtn = document.getElementById("zones-proj-overlay-btn");
   const zonePresetSelect = document.getElementById("zone-preset-select");
+  const zoneLeftShapeRow = document.getElementById("zone-left-shape-row");
+  const zoneRightShapeRow = document.getElementById("zone-right-shape-row");
+  const zoneIsoModeRow = document.getElementById("zone-iso-mode-row");
+  const zoneGroupMoveBtn = document.getElementById("zone-group-move-btn");
   const zoneSurfaceListEl = document.getElementById("zone-surface-list");
   const zoneSourceRow = document.getElementById("zone-source-row");
   const zoneSourceSelect = document.getElementById("zone-source-select");
@@ -455,18 +459,33 @@
     return { w: CFG.stage.wingWidth || 512, h: CFG.stage.wingHeight || 512 };
   }
 
+  function getUnifiedGroupMembersOp(groupId) {
+    if (!groupId || !zoneState.zones) return [];
+    return Object.values(zoneState.zones).filter((other) => other?.isCustom && other.unifiedGroup === groupId);
+  }
+
   function getZoneContentEditorBox(zid, z, editorW, editorH) {
     const dims = getZoneStageDims(zid);
+    const isUnified = Boolean(z?.isCustom && z.unifiedGroup && z.unifiedMode);
     const defaultWarp = zid === "left" || zid === "right" ? "upright" : "warp";
     const isUpright = (z.warpMode || defaultWarp) === "upright";
     const H = computeUnitToQuadH(z.corners);
-    const polyPts =
-      isUpright && H && Array.isArray(z.mask) && z.mask.length >= 3
-        ? z.mask.map((p) => {
-            const m = applyHMat(H, p.x, p.y);
-            return [m.x * editorW, m.y * editorH];
-          })
-        : z.corners.map((c) => [c.x * editorW, c.y * editorH]);
+    let polyPts;
+    if (isUnified) {
+      polyPts = [];
+      for (const m of getUnifiedGroupMembersOp(z.unifiedGroup)) {
+        for (const c of m.corners || []) polyPts.push([c.x * editorW, c.y * editorH]);
+      }
+      if (!polyPts.length) polyPts = z.corners.map((c) => [c.x * editorW, c.y * editorH]);
+    } else {
+      polyPts =
+        isUpright && H && Array.isArray(z.mask) && z.mask.length >= 3
+          ? z.mask.map((p) => {
+              const m = applyHMat(H, p.x, p.y);
+              return [m.x * editorW, m.y * editorH];
+            })
+          : z.corners.map((c) => [c.x * editorW, c.y * editorH]);
+    }
 
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const [px, py] of polyPts) {
@@ -483,7 +502,12 @@
     let wc = bw;
     let hc = bh;
     let baseScale = 1.0;
-    if (isUpright) {
+    if (isUnified) {
+      const sBox = Math.max(bw / dims.w, bh / dims.h);
+      wc = dims.w * sBox;
+      hc = dims.h * sBox;
+      baseScale = 1.0;
+    } else if (isUpright) {
       const sBox = Math.max(bw / dims.w, bh / dims.h);
       wc = dims.w * sBox;
       hc = dims.h * sBox;
@@ -664,6 +688,50 @@
 
     renderSurfaceList();
 
+    const getWingMembers = (side) =>
+      [`${side}_box_top`, `${side}_box_left`, `${side}_box_right`]
+        .map((id) => zoneState.zones?.[id])
+        .filter(Boolean);
+    const leftMembers = getWingMembers("left");
+    const rightMembers = getWingMembers("right");
+    const hasLeftIso = leftMembers.length > 0;
+    const hasRightIso = rightMembers.length > 0;
+    const hasAnyIso = hasLeftIso || hasRightIso;
+
+    zoneLeftShapeRow?.querySelectorAll("[data-wing-shape]").forEach((btn) => {
+      btn.classList.toggle("active", (btn.dataset.wingShape === "iso") === hasLeftIso);
+    });
+    zoneRightShapeRow?.querySelectorAll("[data-wing-shape]").forEach((btn) => {
+      btn.classList.toggle("active", (btn.dataset.wingShape === "iso") === hasRightIso);
+    });
+
+    const actZ = zoneState.zones?.[zoneState.activeZoneId];
+    const activeGroup =
+      actZ?.unifiedGroup === "right_box" && hasRightIso
+        ? "right_box"
+        : actZ?.unifiedGroup === "left_box" && hasLeftIso
+        ? "left_box"
+        : hasLeftIso
+        ? "left_box"
+        : hasRightIso
+        ? "right_box"
+        : null;
+    const activeGroupMembers = activeGroup ? getUnifiedGroupMembersOp(activeGroup) : [];
+    const isActiveUnified = activeGroupMembers.length > 0 && Boolean(activeGroupMembers[0].unifiedMode);
+
+    if (zoneIsoModeRow) {
+      zoneIsoModeRow.style.display = hasAnyIso ? "" : "none";
+      zoneIsoModeRow.querySelectorAll("[data-iso-mode]").forEach((btn) => {
+        btn.classList.toggle("active", (btn.dataset.isoMode === "unified") === isActiveUnified);
+      });
+    }
+    if (zoneGroupMoveBtn) {
+      const gmOn = zoneState.groupMoveEnabled !== false;
+      zoneGroupMoveBtn.style.display = hasAnyIso ? "" : "none";
+      zoneGroupMoveBtn.classList.toggle("active", gmOn);
+      zoneGroupMoveBtn.textContent = gmOn ? "ย้ายทั้งบล็อก 3 ด้าน: เปิด (ลากกลางกรอบ)" : "ย้ายทีละด้าน (แยก)";
+    }
+
     // Sync Inspector controls for active zone + current cue
     const activeZ = zoneState.zones?.[zoneState.activeZoneId];
     const cueObj = CUES.find((c) => c.id === activeCueId);
@@ -808,15 +876,33 @@
           send({ type: "SET_ACTIVE_ZONE", zoneId: zid });
         }
         const r = zoneEditorBox.getBoundingClientRect();
-        zoneDragging = {
-          zoneId: zid,
-          mode: "move",
-          idx: -1,
-          startX: r.width ? (ev.clientX - r.left) / r.width : 0,
-          startY: r.height ? (ev.clientY - r.top) / r.height : 0,
-          startCorners: zoneState.zones[zid].corners.map((c) => ({ x: c.x, y: c.y })),
-          moved: false
-        };
+        const pickedZ = zoneState.zones[zid];
+        const moveWholeGroup = Boolean(pickedZ.unifiedGroup && zoneState.groupMoveEnabled !== false && !ev.altKey);
+        if (moveWholeGroup) {
+          const startMemberCorners = {};
+          for (const m of getUnifiedGroupMembersOp(pickedZ.unifiedGroup)) {
+            startMemberCorners[m.id] = m.corners.map((c) => ({ x: c.x, y: c.y }));
+          }
+          zoneDragging = {
+            zoneId: zid,
+            mode: "group_move",
+            idx: -1,
+            startX: r.width ? (ev.clientX - r.left) / r.width : 0,
+            startY: r.height ? (ev.clientY - r.top) / r.height : 0,
+            startMemberCorners,
+            moved: false
+          };
+        } else {
+          zoneDragging = {
+            zoneId: zid,
+            mode: "move",
+            idx: -1,
+            startX: r.width ? (ev.clientX - r.left) / r.width : 0,
+            startY: r.height ? (ev.clientY - r.top) / r.height : 0,
+            startCorners: pickedZ.corners.map((c) => ({ x: c.x, y: c.y })),
+            moved: false
+          };
+        }
         if (switched) renderZoneEditor(true);
       });
       poly.addEventListener("dblclick", (ev) => {
@@ -1001,7 +1087,7 @@
   }
 
   window.addEventListener("pointermove", (ev) => {
-    if (!zoneDragging || (zoneDragging.mode !== "move" && zoneDragging.mode !== "content_pan")) return;
+    if (!zoneDragging || (zoneDragging.mode !== "move" && zoneDragging.mode !== "group_move" && zoneDragging.mode !== "content_pan")) return;
     const curZ = zoneState.zones?.[zoneDragging.zoneId];
     if (!curZ || !zoneEditorBox) return;
     const r = zoneEditorBox.getBoundingClientRect();
@@ -1031,6 +1117,27 @@
     if (!zoneDragging.moved && Math.hypot(rawDx * r.width, rawDy * r.height) < 2) return;
     zoneDragging.moved = true;
 
+    if (zoneDragging.mode === "group_move" && zoneDragging.startMemberCorners) {
+      const allStart = Object.values(zoneDragging.startMemberCorners).flat();
+      const minDx = Math.max(...allStart.map((c) => -0.15 - c.x));
+      const maxDx = Math.min(...allStart.map((c) => 1.15 - c.x));
+      const minDy = Math.max(...allStart.map((c) => -0.15 - c.y));
+      const maxDy = Math.min(...allStart.map((c) => 1.15 - c.y));
+      const dx = Math.max(minDx, Math.min(maxDx, rawDx));
+      const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+      const updates = {};
+      for (const [mid, sc] of Object.entries(zoneDragging.startMemberCorners)) {
+        const mz = zoneState.zones?.[mid];
+        if (!mz) continue;
+        const nextCorners = sc.map((c) => ({ x: c.x + dx, y: c.y + dy }));
+        mz.corners = nextCorners;
+        updates[mid] = nextCorners;
+      }
+      send({ type: "SET_GROUP_CORNERS", updates });
+      updateZoneEditorVisuals();
+      return;
+    }
+
     const sc = zoneDragging.startCorners;
     const minDx = Math.max(...sc.map((c) => -0.15 - c.x));
     const maxDx = Math.min(...sc.map((c) => 1.15 - c.x));
@@ -1047,7 +1154,7 @@
   });
 
   const endZoneMoveDrag = () => {
-    if (zoneDragging && (zoneDragging.mode === "move" || zoneDragging.mode === "content_pan")) {
+    if (zoneDragging && (zoneDragging.mode === "move" || zoneDragging.mode === "group_move" || zoneDragging.mode === "content_pan")) {
       zoneDragging = null;
     }
   };
@@ -1078,6 +1185,43 @@
   });
   document.getElementById("zone-add-cube-btn")?.addEventListener("click", () => {
     send({ type: "ADD_ISO_CUBE" });
+  });
+  const wireWingShapeRow = (rowEl, side) => {
+    rowEl?.querySelectorAll("[data-wing-shape]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.wingShape === "iso") {
+          send({ type: "SPLIT_WING_3FACE", side });
+        } else {
+          send({ type: "RESTORE_WING_1FACE", side });
+        }
+      });
+    });
+  };
+  wireWingShapeRow(zoneLeftShapeRow, "left");
+  wireWingShapeRow(zoneRightShapeRow, "right");
+
+  zoneIsoModeRow?.querySelectorAll("[data-iso-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const unifiedMode = btn.dataset.isoMode === "unified";
+      const actZ = zoneState.zones?.[zoneState.activeZoneId];
+      const groupId =
+        actZ?.unifiedGroup === "right_box"
+          ? "right_box"
+          : actZ?.unifiedGroup === "left_box"
+          ? "left_box"
+          : getUnifiedGroupMembersOp("left_box").length
+          ? "left_box"
+          : "right_box";
+      for (const m of getUnifiedGroupMembersOp(groupId)) m.unifiedMode = unifiedMode;
+      send({ type: "SET_GROUP_UNIFIED_MODE", groupId, unifiedMode });
+      syncZoneButtonsUI();
+    });
+  });
+  zoneGroupMoveBtn?.addEventListener("click", () => {
+    const next = zoneState.groupMoveEnabled === false;
+    zoneState.groupMoveEnabled = next;
+    send({ type: "SET_GROUP_MOVE_ENABLED", value: next });
+    syncZoneButtonsUI();
   });
 
   zoneSourceSelect?.addEventListener("change", () => {
@@ -1185,8 +1329,11 @@
       y: Number(zoneYSlider?.value || 0) / 100
     };
     if (z) {
-      if (!z.contentByCue) z.contentByCue = {};
-      z.contentByCue[String(activeCueId)] = fit;
+      const targets = z.unifiedGroup && z.unifiedMode ? getUnifiedGroupMembersOp(z.unifiedGroup) : [z];
+      for (const m of targets) {
+        if (!m.contentByCue) m.contentByCue = {};
+        m.contentByCue[String(activeCueId)] = { ...fit };
+      }
     }
     if (zoneScaleVal) zoneScaleVal.textContent = `${Math.round(fit.scale * 100)}%`;
     const xp = Math.round(fit.x * 100);

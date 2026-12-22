@@ -385,7 +385,6 @@
 
       this.zones = {};
       for (const m of this.zonesMeta) {
-        const defaultWarp = m.id === "left" || m.id === "right" ? "upright" : "warp";
         this.zones[m.id] = {
           id: m.id,
           label: m.label,
@@ -400,7 +399,7 @@
           brightness: 1.0,
           edgeGlow: false,
           enabled: true,
-          warpMode: defaultWarp, // 'upright' (no tilt, clipped to frame) | 'warp' (3D keystone)
+          warpMode: "warp", // 'warp' (3D Isometric keystone default) | 'upright' (no tilt, clipped to frame)
           clipToFrame: true, // true = clip at polygon frame | false = allow image/object to overflow outside frame
           contentByCue: {}, // { [cueId]: { scale: 1, x: 0, y: 0 } }
           corners: [
@@ -929,6 +928,7 @@
         const pz = p.zones[id];
         if (!pz) continue;
         z.enabled = Boolean(pz.enabled);
+        z.warpMode = "warp";
         z.corners = clonePtList(pz.corners);
         z.mask = clonePtList(pz.mask);
       }
@@ -946,6 +946,7 @@
       z.corners = clonePtList(p.zones[z.id].corners);
       z.mask = clonePtList(p.zones[z.id].mask);
       z.enabled = Boolean(p.zones[z.id].enabled);
+      z.warpMode = "warp";
       this.applyZoneTransform(z);
       this.rebuildOverlay();
       this.saveState();
@@ -1031,6 +1032,7 @@
       if (!z || (mode !== "upright" && mode !== "warp")) return;
       z.warpMode = mode;
       this.applyZoneTransform(z);
+      if (this.active) this.rebuildOverlay();
       this.saveState();
       this.onChange(this.exportState());
     }
@@ -1290,14 +1292,18 @@
       if (this.bannerEl && activeZ) {
         const modeTxt =
           this.editMode === "content"
-            ? "ลาก/ย่อขยายวิดีโอแบบ CANVA (ดับเบิลคลิกสลับกลับ)"
+            ? "ลาก/ย่อขยายวิดีโอแบบ CANVA"
             : this.editMode === "mask"
             ? `ดัดรูปอิสระ (${activeZ.mask.length} จุด MASK)`
-            : "ดึงกรอบสี่เหลี่ยม 8 จุด (CORNERS)";
+            : "ดึงกรอบ 8 จุด (CORNERS)";
+        const warpBadge =
+          activeZ.warpMode === "upright"
+            ? `<span style="color:#facc15">[ตั้งตรง]</span>`
+            : `<span style="color:#38bdf8">[บิด 3D ISOMETRIC]</span>`;
         this.bannerEl.innerHTML =
-          `<strong>MULTI-ZONE MAPPING · <span style="color:${activeZ.color}">${activeZ.label}</span> · ${modeTxt}</strong><br />` +
-          `<kbd>1-4</kbd> เลือกโซน · <kbd>K</kbd> สลับกรอบ/ดัดรูป · <kbd>V</kbd>/ดับเบิลคลิก ลากวิดีโอแบบ Canva · ` +
-          `<kbd>Tab</kbd>+<kbd>ลูกศร</kbd> · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก`;
+          `<strong>MULTI-ZONE MAPPING · <span style="color:${activeZ.color}">${activeZ.label}</span> ${warpBadge} · ${modeTxt}</strong><br />` +
+          `<kbd>1-4</kbd> โซน · <kbd>W</kbd> สลับบิด 3D/ตั้งตรง · <kbd>K</kbd> กรอบ/ดัดรูป · <kbd>V</kbd>/ดับเบิลคลิก ลากวิดีโอ · ` +
+          `<kbd>R</kbd> รีเซ็ต · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก`;
       }
 
       const isMask = this.editMode === "mask";

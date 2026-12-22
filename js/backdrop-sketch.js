@@ -1253,6 +1253,16 @@
         keystone.setEditMode?.(keystone.editMode === "content" ? "corners" : "content");
         return;
       }
+      if (key === "w" || key === "W") {
+        ev.preventDefault();
+        const curZ = keystone.getZone?.(keystone.activeZoneId);
+        if (curZ) {
+          const nextWarp = curZ.warpMode === "upright" ? "warp" : "upright";
+          keystone.setZoneWarpMode?.(curZ.id, nextWarp);
+          broadcastState();
+        }
+        return;
+      }
       if (key === "r" || key === "R") { ev.preventDefault(); keystone.resetActiveZone?.(); return; }
       if (key === "Escape") { keystone.setActive(false); broadcastState(); return; }
     }

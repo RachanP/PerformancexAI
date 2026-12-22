@@ -4,7 +4,7 @@
  */
 window.SV_CONFIG = {
   projectTitle: "Silenced Voices",
-  version: "v79",
+  version: "v80",
 
   stage: {
     // Logical drawing resolution of Center Backdrop surface
@@ -550,7 +550,7 @@ window.SV_CONFIG = {
 
   storageKeys: {
     keystone: "sv_backdrop_keystone_v1",
-    multiZone: "sv_multizone_mapping_v2",
+    multiZone: "sv_multizone_mapping_v3",
     trackingSettings: "sv_tracking_settings_v1"
   },
 

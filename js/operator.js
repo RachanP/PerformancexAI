@@ -143,6 +143,7 @@
   );
   let zoneHandleEls = [];
   let zoneHandleSig = "";
+  let surfaceListSig = "";
   let zoneSnapPt = null; // { x, y } while corner snaps magnetically
   let zoneDragging = null; // { zoneId, mode, idx, startX, startY, startCorners }
   let zoneSelectedIdx = 0;
@@ -457,8 +458,7 @@
 
   function getZoneContentEditorBox(zid, z, editorW, editorH) {
     const dims = getZoneStageDims(zid);
-    const defaultWarp = zid === "left" || zid === "right" ? "upright" : "warp";
-    const isUpright = (z.warpMode || defaultWarp) === "upright";
+    const isUpright = (z.warpMode || "warp") === "upright";
     const H = computeUnitToQuadH(z.corners);
     const polyPts =
       isUpright && H && Array.isArray(z.mask) && z.mask.length >= 3
@@ -559,6 +559,18 @@
   function renderSurfaceList() {
     if (!zoneSurfaceListEl || !zoneState.zones) return;
     const ids = getAllZoneIds();
+    const sig =
+      zoneState.activeZoneId +
+      "|" +
+      ids
+        .map((zid) => {
+          const z = zoneState.zones[zid];
+          return z ? `${zid}:${z.enabled ? 1 : 0}:${z.warpMode || "warp"}:${z.label || ""}:${z.isCustom ? 1 : 0}` : zid;
+        })
+        .join(",");
+    if (sig === surfaceListSig) return;
+    surfaceListSig = sig;
+
     zoneSurfaceListEl.innerHTML = "";
     for (const zid of ids) {
       const z = zoneState.zones[zid];
@@ -587,10 +599,9 @@
           : z.label || zid;
       nameEl.textContent = friendly;
 
-      const defaultWarp = zid === "left" || zid === "right" ? "upright" : "warp";
       const badge = document.createElement("span");
       badge.className = "surface-badge";
-      badge.textContent = (z.warpMode || defaultWarp) === "warp" ? "3D" : "ตรง";
+      badge.textContent = (z.warpMode || "warp") === "warp" ? "3D" : "ตรง";
 
       const eyeBtn = document.createElement("button");
       eyeBtn.className = "surface-icon-btn" + (z.enabled ? " on" : "");
@@ -677,8 +688,7 @@
     if (zoneSourceSelect && activeZ?.isCustom) {
       zoneSourceSelect.value = activeZ.source || "left";
     }
-    const defaultWarp = zoneState.activeZoneId === "left" || zoneState.activeZoneId === "right" ? "upright" : "warp";
-    const curWarp = activeZ?.warpMode || defaultWarp;
+    const curWarp = activeZ?.warpMode || "warp";
     document.querySelectorAll("[data-zone-warp]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.zoneWarp === curWarp);
     });
@@ -1163,16 +1173,6 @@
       const z = zoneState.zones?.[zoneState.activeZoneId];
       if (z) z.warpMode = mode;
       send({ type: "SET_ZONE_WARP_MODE", zoneId: zoneState.activeZoneId, mode });
-      syncZoneButtonsUI();
-    });
-  });
-
-  document.querySelectorAll("[data-zone-clip]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const clipToFrame = btn.dataset.zoneClip === "on";
-      const z = zoneState.zones?.[zoneState.activeZoneId];
-      if (z) z.clipToFrame = clipToFrame;
-      send({ type: "SET_ZONE_CLIP", zoneId: zoneState.activeZoneId, clipToFrame });
       syncZoneButtonsUI();
     });
   });

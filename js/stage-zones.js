@@ -77,64 +77,67 @@
   }
 
   /**
-   * High-contrast alignment grid for live on-stage projector mapping
+   * High-contrast Lazy-Lighting style white perspective alignment grid
+   * Pure #000000 background + bright white mesh so physical box corners & seams snap effortlessly.
    */
   function drawTestGrid(ctx, w, h, zoneId, color, label) {
     ctx.save();
-    ctx.fillStyle = "#04080f";
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle checker & grid lines
-    const cols = zoneId === "center" ? 16 : 8;
-    const rows = zoneId === "center" ? 9 : 8;
+    const cols = zoneId === "center" ? 16 : zoneId === "platform" ? 14 : 8;
+    const rows = zoneId === "center" ? 9 : zoneId === "platform" ? 4 : 8;
     const cw = w / cols;
     const ch = h / rows;
 
-    ctx.strokeStyle = color + "44";
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= cols; i++) {
+    // Crisp white perspective grid lines (just like Lazy Lighting calibration mesh)
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.lineWidth = 1.6;
+    for (let i = 1; i < cols; i++) {
       ctx.beginPath();
       ctx.moveTo(i * cw, 0);
       ctx.lineTo(i * cw, h);
       ctx.stroke();
     }
-    for (let j = 0; j <= rows; j++) {
+    for (let j = 1; j < rows; j++) {
       ctx.beginPath();
       ctx.moveTo(0, j * ch);
       ctx.lineTo(w, j * ch);
       ctx.stroke();
     }
 
-    // Center crosshair & circle
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(3, 3, w - 6, h - 6);
+    // Subtle diagonals to verify true planar homography symmetry
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(w * 0.5, 0); ctx.lineTo(w * 0.5, h);
-    ctx.moveTo(0, h * 0.5); ctx.lineTo(w, h * 0.5);
+    ctx.moveTo(0, 0); ctx.lineTo(w, h);
+    ctx.moveTo(w, 0); ctx.lineTo(0, h);
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.24, 0, Math.PI * 2);
-    ctx.stroke();
+    // Bold bright white perimeter + colored corner brackets for razor-sharp edge snapping
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    drawCornerBrackets(ctx, 8, 8, w - 16, h - 16, Math.min(w, h) * 0.12, color || "#38bdf8", 4);
 
-    // Label pill
-    ctx.fillStyle = "rgba(4, 8, 15, 0.88)";
-    const bw = Math.min(w * 0.72, 340);
-    const bh = 74;
+    // Compact center label pill
+    const bw = Math.min(w * 0.68, 280);
+    const bh = 54;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
     ctx.fillRect(w * 0.5 - bw * 0.5, h * 0.5 - bh * 0.5, bw, bh);
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = color || "#ffffff";
+    ctx.lineWidth = 2;
     ctx.strokeRect(w * 0.5 - bw * 0.5, h * 0.5 - bh * 0.5, bw, bh);
 
-    ctx.fillStyle = color;
-    ctx.font = `700 ${zoneId === "center" ? 26 : 22}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `700 ${zoneId === "center" ? 22 : 18}px "JetBrains Mono", monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label || zoneId.toUpperCase(), w * 0.5, h * 0.5 - 12);
+    ctx.fillText(label || zoneId.toUpperCase(), w * 0.5, h * 0.5 - 8);
 
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = `500 13px "JetBrains Mono", monospace`;
-    ctx.fillText(`${w} × ${h}  ·  ALIGNMENT GRID`, w * 0.5, h * 0.5 + 16);
+    ctx.fillStyle = color || "#38bdf8";
+    ctx.font = `600 12px "JetBrains Mono", monospace`;
+    ctx.fillText("3D ALIGNMENT MESH", w * 0.5, h * 0.5 + 14);
     ctx.restore();
   }
 
@@ -273,30 +276,31 @@
       return;
     }
 
-    // Q05: The Interrogation — Face Scan + Lie Detection Analysis (matches Image 5 Scene 5)
+    // Q05: The Interrogation — Full Crimson-Red Face Scan + Lie Detection Analysis
     if (kind === "interrogation") {
       const u = clamp(tension, 0, 1);
       const hr = Math.round(74 + u * 72 + Math.sin(timeSec * 3.1) * 3);
       const stressPct = Math.round(18 + u * 78);
       const deceptionPct = Math.round(8 + u * 86);
       const isLying = u >= 0.62;
-      const mainCol = isLying ? "#ef4444" : "#38bdf8";
+      const mainCol = "#ef4444";
 
-      ctx.fillStyle = "#040812";
+      ctx.fillStyle = "#0b0204";
       ctx.fillRect(0, 0, w, h);
 
-      // Ambient dark radial glow
-      const bg = ctx.createRadialGradient(w * 0.44, h * 0.48, 30, w * 0.44, h * 0.48, w * 0.55);
-      bg.addColorStop(0, isLying ? "rgba(120, 18, 28, 0.34)" : "rgba(18, 52, 86, 0.32)");
-      bg.addColorStop(1, "#02050b");
+      // Ambient crimson radial glow (intensifies with tension)
+      const bg = ctx.createRadialGradient(w * 0.44, h * 0.48, 30, w * 0.44, h * 0.48, w * 0.58);
+      bg.addColorStop(0, `rgba(165, 16, 28, ${(0.36 + u * 0.22).toFixed(2)})`);
+      bg.addColorStop(0.65, "rgba(65, 6, 14, 0.28)");
+      bg.addColorStop(1, "#050103");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
       // LEFT PANEL: FACE SCAN biometrics
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(46, 74, 240, 290);
-      ctx.fillStyle = "#93c5fd";
+      ctx.fillStyle = "#fca5a5";
       ctx.font = '700 18px "JetBrains Mono", monospace';
       ctx.textAlign = "left";
       ctx.fillText("FACE SCAN", 62, 108);
@@ -304,7 +308,7 @@
       // Stylized wireframe face grid inside left box
       const fx = 166;
       const fy = 212;
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.6)";
       ctx.beginPath();
       ctx.ellipse(fx, fy, 46, 62, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -317,7 +321,7 @@
       // Mini audio spectrum bars
       for (let b = 0; b < 18; b++) {
         const bh = 8 + Math.abs(Math.sin(timeSec * 7 + b * 0.7)) * (26 + u * 26);
-        ctx.fillStyle = isLying && b % 3 === 0 ? "#ef4444" : "#38bdf8";
+        ctx.fillStyle = b % 3 === 0 ? "#fca5a5" : "#ef4444";
         ctx.fillRect(62 + b * 11.5, 344 - bh, 7, bh);
       }
 
@@ -332,7 +336,7 @@
       ctx.clip();
 
       if (trackerVideo && trackerVideo.readyState >= 2 && trackerVideo.videoWidth > 0) {
-        // Center-crop live camera feed into portrait monitor frame with cool forensic tint
+        // Center-crop live camera feed into portrait monitor frame with crimson interrogation tint
         const vw = trackerVideo.videoWidth;
         const vh = trackerVideo.videoHeight;
         const srcRatio = vw / vh;
@@ -345,13 +349,13 @@
           sh = vw / dstRatio;
           sy = (vh - sh) * 0.5;
         }
-        ctx.filter = `grayscale(0.65) contrast(1.25) brightness(${isLying ? 0.88 : 0.96})`;
+        ctx.filter = `grayscale(0.75) contrast(1.25) brightness(${isLying ? 0.86 : 0.94})`;
         ctx.drawImage(trackerVideo, sx, sy, sw, sh, boxX, boxY, boxW, boxH);
         ctx.filter = "none";
-        ctx.fillStyle = isLying ? "rgba(180, 20, 35, 0.16)" : "rgba(14, 74, 120, 0.18)";
+        ctx.fillStyle = `rgba(185, 18, 32, ${(0.22 + u * 0.12).toFixed(2)})`;
         ctx.fillRect(boxX, boxY, boxW, boxH);
       } else {
-        ctx.fillStyle = "#08111f";
+        ctx.fillStyle = "#160407";
         ctx.fillRect(boxX, boxY, boxW, boxH);
         // Clean biometric head silhouette + mesh
         ctx.strokeStyle = mainCol;
@@ -363,7 +367,7 @@
         const pts = [
           [-42, -26], [42, -26], [0, 8], [-32, 54], [32, 54], [0, 58], [-70, 12], [70, 12], [0, -76]
         ];
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = "#fecaca";
         for (const [dx, dy] of pts) {
           const px = boxX + boxW * 0.5 + dx + Math.sin(timeSec * 3 + dx) * 2;
           const py = boxY + boxH * 0.46 + dy + Math.cos(timeSec * 2.5 + dy) * 2;
@@ -373,47 +377,47 @@
         }
       }
 
-      // Horizontal laser scan line sweeping down center face frame
+      // Horizontal crimson laser scan line sweeping down center face frame
       const scanY = boxY + ((timeSec * 140) % boxH);
       const sg = ctx.createLinearGradient(0, scanY - 24, 0, scanY + 24);
       sg.addColorStop(0, "rgba(0,0,0,0)");
-      sg.addColorStop(0.5, isLying ? "rgba(239, 68, 68, 0.55)" : "rgba(56, 189, 248, 0.48)");
+      sg.addColorStop(0.5, "rgba(239, 68, 68, 0.58)");
       sg.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = sg;
       ctx.fillRect(boxX, scanY - 24, boxW, 48);
       ctx.restore();
 
       drawCornerBrackets(ctx, boxX, boxY, boxW, boxH, 34, mainCol, 3.5);
-      ctx.fillStyle = mainCol;
+      ctx.fillStyle = "#f87171";
       ctx.font = '700 15px "JetBrains Mono", monospace';
       ctx.textAlign = "left";
       ctx.fillText(isLying ? "SUBJECT: MP // DECEPTION ALERT" : "SUBJECT: MP // TRACKING LOCK", boxX + 12, boxY + boxH + 26);
 
-      // RIGHT PANEL: LIE DETECTION ANALYSIS (matches Image 5 Scene 5!)
+      // RIGHT PANEL: LIE DETECTION ANALYSIS
       const rx = 794;
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#fee2e2";
       ctx.font = '700 28px "JetBrains Mono", monospace';
       ctx.textAlign = "left";
       ctx.fillText("LIE DETECTION ANALYSIS", rx, 112);
 
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.35)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(rx, 130);
       ctx.lineTo(w - 52, 130);
       ctx.stroke();
 
-      drawECG(ctx, rx, 148, w - rx - 52, 92, timeSec, 2.2 + u * 2.4, 0.65 + u * 0.45, isLying ? "#ef4444" : "#38bdf8", 3);
+      drawECG(ctx, rx, 148, w - rx - 52, 92, timeSec, 2.2 + u * 2.4, 0.65 + u * 0.45, "#ef4444", 3);
 
       // Metric rows
       const metrics = [
-        ["Heart Rate", `${hr} bpm`, hr > 105 ? "#ef4444" : "#e2e8f0"],
-        ["Stress", `${stressPct}%`, stressPct > 65 ? "#f87171" : "#e2e8f0"],
-        ["Deception Probability", `${deceptionPct}%`, deceptionPct > 55 ? "#ef4444" : "#38bdf8"]
+        ["Heart Rate", `${hr} bpm`, hr > 105 ? "#ef4444" : "#fecaca"],
+        ["Stress", `${stressPct}%`, stressPct > 65 ? "#ef4444" : "#fca5a5"],
+        ["Deception Probability", `${deceptionPct}%`, "#ef4444"]
       ];
       metrics.forEach(([lbl, val, col], idx) => {
         const my = 310 + idx * 64;
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = "#fca5a5";
         ctx.font = '500 22px "JetBrains Mono", monospace';
         ctx.textAlign = "left";
         ctx.fillText(lbl, rx, my);
@@ -424,12 +428,12 @@
       });
 
       if (isLying && Math.sin(timeSec * 9) > -0.2) {
-        ctx.fillStyle = "rgba(220, 38, 38, 0.2)";
+        ctx.fillStyle = "rgba(220, 38, 38, 0.24)";
         ctx.fillRect(rx, 496, w - rx - 52, 56);
         ctx.strokeStyle = "#ef4444";
         ctx.lineWidth = 2;
         ctx.strokeRect(rx, 496, w - rx - 52, 56);
-        ctx.fillStyle = "#fca5a5";
+        ctx.fillStyle = "#fecaca";
         ctx.font = '800 22px "JetBrains Mono", monospace';
         ctx.textAlign = "center";
         ctx.fillText("⚠ HIGH DECEPTION DETECTED", rx + (w - rx - 52) * 0.5, 531);
@@ -1125,10 +1129,9 @@
     }
 
     if (kind === "interrogation") {
-      const isLying = u >= 0.62;
-      ctx.fillStyle = isLying ? "#120307" : "#040a14";
+      ctx.fillStyle = "#120307";
       ctx.fillRect(0, 0, w, h);
-      drawECG(ctx, 24, 48, w - 48, h - 96, timeSec, 3.2 + u * 3.0, 0.72 + u * 0.4, isLying ? "#ef4444" : "#38bdf8", 3.5);
+      drawECG(ctx, 24, 48, w - 48, h - 96, timeSec, 3.2 + u * 3.0, 0.72 + u * 0.4, "#ef4444", 3.5);
       drawScanlines(ctx, w, h, 0.1, 4);
       ctx.restore();
       return;

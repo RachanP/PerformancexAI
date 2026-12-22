@@ -5,6 +5,16 @@
  */
 (function (global) {
   const CORNER_LABELS = ["TL", "TR", "BR", "BL"];
+  const RECT_8_HANDLES = [
+    { label: "TL", type: "corner", cornerIdx: 0 },
+    { label: "T", type: "edge", pair: [0, 1] },
+    { label: "TR", type: "corner", cornerIdx: 1 },
+    { label: "R", type: "edge", pair: [1, 2] },
+    { label: "BR", type: "corner", cornerIdx: 2 },
+    { label: "B", type: "edge", pair: [2, 3] },
+    { label: "BL", type: "corner", cornerIdx: 3 },
+    { label: "L", type: "edge", pair: [3, 0] }
+  ];
 
   function solveLinearSystem(A, b) {
     const n = b.length;
@@ -332,15 +342,29 @@
     return arr.map((p) => ({ x: Number(p.x), y: Number(p.y) }));
   }
 
+  const CUSTOM_PALETTE = ["#a855f7", "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#eab308"];
+  const RECT_8_MASK_DEFAULT = [
+    { x: 0.0, y: 0.0 },
+    { x: 0.5, y: 0.0 },
+    { x: 1.0, y: 0.0 },
+    { x: 1.0, y: 0.5 },
+    { x: 1.0, y: 1.0 },
+    { x: 0.5, y: 1.0 },
+    { x: 0.0, y: 1.0 },
+    { x: 0.0, y: 0.5 }
+  ];
+
   /**
-   * Multi-Zone Projection Mapping Engine (Center Backdrop + Left Wing + Right Wing)
-   * Independent 8-DOF CSS matrix3d warp + editable CSS polygon clip-path mask per zone.
+   * Multi-Zone & Isometric Multi-Surface Projection Mapping Engine
+   * Supports built-in zones + unlimited dynamic 3D Quad / Isometric Cube surfaces,
+   * magnetic corner snapping, 8-DOF CSS matrix3d warp, upright mask mode, and Canva video pan/scale.
    */
   class MultiZoneMapper {
     constructor(options) {
       this.zonesMeta = options.zonesMeta || []; // [{ id, label, color, containerEl, stageW, stageH }]
       this.presets = options.presets || {};
       this.defaultPreset = options.defaultPreset || "pearly_3zone";
+      this.stageWrapperEl = options.stageWrapperEl || null;
       this.overlayEl = options.overlayEl;
       this.svgEl = options.svgEl;
       this.bannerEl = options.bannerEl || null;
@@ -349,39 +373,50 @@
 
       this.active = false;
       this.activeZoneId = this.zonesMeta[0]?.id || "center";
-      this.editMode = "corners"; // 'corners' | 'mask'
+      this.editMode = "corners"; // 'corners' | 'mask' | 'content'
+      this.activeCueId = 0;
+      this.snapEnabled = true;
+      this.lastSnapPt = null; // { x, y } in normalized coords while snapping
       this.selectedPointIdx = 0;
       this.dragging = null; // { zoneId, mode, idx }
       this.currentPreset = this.defaultPreset;
+      this.customCounter = 0;
+      this.builtInIds = this.zonesMeta.map((m) => m.id);
 
       this.zones = {};
       for (const m of this.zonesMeta) {
+        const defaultWarp = m.id === "left" || m.id === "right" ? "upright" : "warp";
         this.zones[m.id] = {
           id: m.id,
           label: m.label,
           color: m.color || "#38bdf8",
           containerEl: m.containerEl,
+          canvasEl: null,
+          ctx: null,
           stageW: m.stageW,
           stageH: m.stageH,
+          isCustom: false,
+          source: m.id,
+          brightness: 1.0,
+          edgeGlow: false,
           enabled: true,
+          warpMode: defaultWarp, // 'upright' (no tilt, clipped to frame) | 'warp' (3D keystone)
+          clipToFrame: true, // true = clip at polygon frame | false = allow image/object to overflow outside frame
+          contentByCue: {}, // { [cueId]: { scale: 1, x: 0, y: 0 } }
           corners: [
             { x: 0, y: 0 },
             { x: 1, y: 0 },
             { x: 1, y: 1 },
             { x: 0, y: 1 }
           ],
-          mask: [
-            { x: 0, y: 0 },
-            { x: 1, y: 0 },
-            { x: 1, y: 1 },
-            { x: 0, y: 1 }
-          ],
+          mask: clonePtList(RECT_8_MASK_DEFAULT),
           H: null,
           HInv: null
         };
       }
 
       this.handleEls = [];
+      this.moveDrag = null; // { zoneId, startX, startY, startCorners, moved }
       this.applyPreset(this.defaultPreset, false);
       const saved = this.loadState();
       if (saved) {
@@ -390,17 +425,376 @@
 
       this.applyAllTransforms();
       window.addEventListener("resize", () => this.applyAllTransforms());
+      window.addEventListener("pointermove", (ev) => this.handleWindowMoveDrag(ev));
+      const endMove = () => this.endWindowMoveDrag();
+      window.addEventListener("pointerup", endMove);
+      window.addEventListener("pointercancel", endMove);
+    }
+
+    handleWindowMoveDrag(ev) {
+      if (!this.moveDrag) return;
+      const z = this.zones[this.moveDrag.zoneId];
+      if (!z) return;
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+
+      if (this.moveDrag.kind === "content_pan") {
+        const dxPx = ev.clientX - this.moveDrag.startPxX;
+        const dyPx = ev.clientY - this.moveDrag.startPxY;
+        if (!this.moveDrag.moved && Math.hypot(dxPx, dyPx) < 2) return;
+        this.moveDrag.moved = true;
+        const cid = String(this.activeCueId ?? 0);
+        if (!z.contentByCue) z.contentByCue = {};
+        z.contentByCue[cid] = this.normalizeFit({
+          scale: this.moveDrag.startFit.scale,
+          x: this.moveDrag.startFit.x + dxPx / Math.max(10, this.moveDrag.wc),
+          y: this.moveDrag.startFit.y + dyPx / Math.max(10, this.moveDrag.hc)
+        });
+        this.applyZoneTransform(z);
+        this.updateOverlayGeometry();
+        return;
+      }
+
+      const nx = ev.clientX / vw;
+      const ny = ev.clientY / vh;
+      const rawDx = nx - this.moveDrag.startX;
+      const rawDy = ny - this.moveDrag.startY;
+      if (!this.moveDrag.moved && Math.hypot(rawDx * vw, rawDy * vh) < 2) return;
+      this.moveDrag.moved = true;
+
+      const sc = this.moveDrag.startCorners;
+      const minDx = Math.max(...sc.map((c) => -0.25 - c.x));
+      const maxDx = Math.min(...sc.map((c) => 1.25 - c.x));
+      const minDy = Math.max(...sc.map((c) => -0.25 - c.y));
+      const maxDy = Math.min(...sc.map((c) => 1.25 - c.y));
+      const dx = Math.max(minDx, Math.min(maxDx, rawDx));
+      const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+
+      for (let i = 0; i < 4; i++) {
+        z.corners[i].x = sc[i].x + dx;
+        z.corners[i].y = sc[i].y + dy;
+      }
+      this.applyZoneTransform(z);
+      this.updateOverlayGeometry();
+    }
+
+    endWindowMoveDrag() {
+      if (!this.moveDrag) return;
+      const didMove = this.moveDrag.moved;
+      this.moveDrag = null;
+      if (didMove) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
     }
 
     getZone(id) {
       return this.zones[id] || this.zones[this.activeZoneId] || null;
     }
 
+    normalizeFit(fit) {
+      const f = fit && typeof fit === "object" ? fit : {};
+      return {
+        scale: Math.max(0.2, Math.min(3.0, Number.isFinite(Number(f.scale)) ? Number(f.scale) : 1.0)),
+        x: Math.max(-1.5, Math.min(1.5, Number.isFinite(Number(f.x)) ? Number(f.x) : 0.0)),
+        y: Math.max(-1.5, Math.min(1.5, Number.isFinite(Number(f.y)) ? Number(f.y) : 0.0))
+      };
+    }
+
+    getZoneContentScreenBox(z) {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      const dst = z.corners.map((c) => [c.x * vw, c.y * vh]);
+      const polyPts =
+        z.warpMode === "upright" && z.H && Array.isArray(z.mask) && z.mask.length >= 3
+          ? z.mask.map((p) => applyHomographyPt(z.H, p.x * z.stageW, p.y * z.stageH))
+          : dst;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [px, py] of polyPts) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      const bw = Math.max(8, maxX - minX);
+      const bh = Math.max(8, maxY - minY);
+      const cx = (minX + maxX) * 0.5;
+      const cy = (minY + maxY) * 0.5;
+
+      let wc = bw;
+      let hc = bh;
+      let baseScale = 1.0;
+      if (z.warpMode === "upright") {
+        const sBox = Math.max(bw / z.stageW, bh / z.stageH);
+        wc = z.stageW * sBox;
+        hc = z.stageH * sBox;
+        baseScale = Math.min(bw / wc, bh / hc);
+      }
+
+      const fit = this.getZoneContentFit(z, this.activeCueId);
+      const vidCx = cx + fit.x * wc;
+      const vidCy = cy + fit.y * hc;
+      const vidW = wc * baseScale * fit.scale;
+      const vidH = hc * baseScale * fit.scale;
+      return {
+        wc,
+        hc,
+        cx: vidCx,
+        cy: vidCy,
+        w: vidW,
+        h: vidH,
+        corners: [
+          [vidCx - vidW * 0.5, vidCy - vidH * 0.5],
+          [vidCx + vidW * 0.5, vidCy - vidH * 0.5],
+          [vidCx + vidW * 0.5, vidCy + vidH * 0.5],
+          [vidCx - vidW * 0.5, vidCy + vidH * 0.5]
+        ]
+      };
+    }
+
+    getZoneContentFit(z, cueId = this.activeCueId) {
+      const key = String(cueId ?? 0);
+      if (z?.contentByCue && z.contentByCue[key]) {
+        return this.normalizeFit(z.contentByCue[key]);
+      }
+      return { scale: 1.0, x: 0.0, y: 0.0 };
+    }
+
+    createCustomSurfaceDOM(id, stageW = 512, stageH = 512) {
+      if (!this.stageWrapperEl || typeof document === "undefined") {
+        return { containerEl: null, canvasEl: null, ctx: null };
+      }
+      const containerEl = document.createElement("div");
+      containerEl.id = `custom-surface-${id}`;
+      containerEl.className = "custom-surface-container";
+      containerEl.style.width = `${stageW}px`;
+      containerEl.style.height = `${stageH}px`;
+      const canvasEl = document.createElement("canvas");
+      canvasEl.className = "custom-surface-canvas";
+      canvasEl.width = stageW;
+      canvasEl.height = stageH;
+      containerEl.appendChild(canvasEl);
+      this.stageWrapperEl.appendChild(containerEl);
+      return { containerEl, canvasEl, ctx: canvasEl.getContext("2d") };
+    }
+
+    ensureCustomZone(id, cfg = {}) {
+      if (this.zones[id]) return this.zones[id];
+      const stageW = Number(cfg.stageW) || 512;
+      const stageH = Number(cfg.stageH) || 512;
+      const dom = this.createCustomSurfaceDOM(id, stageW, stageH);
+      const numMatch = /_(\d+)$/.exec(id);
+      if (numMatch) this.customCounter = Math.max(this.customCounter, Number(numMatch[1]));
+      const colorIdx = Object.keys(this.zones).length % CUSTOM_PALETTE.length;
+      const z = {
+        id,
+        label: cfg.label || `หน้าฉาก ${this.customCounter || 1}`,
+        color: cfg.color || CUSTOM_PALETTE[colorIdx],
+        containerEl: dom.containerEl,
+        canvasEl: dom.canvasEl,
+        ctx: dom.ctx,
+        stageW,
+        stageH,
+        isCustom: true,
+        source: cfg.source || "left",
+        brightness: Number.isFinite(Number(cfg.brightness)) ? Number(cfg.brightness) : 1.0,
+        edgeGlow: Boolean(cfg.edgeGlow),
+        enabled: cfg.enabled !== false,
+        warpMode: cfg.warpMode === "upright" ? "upright" : "warp",
+        clipToFrame: cfg.clipToFrame !== false,
+        contentByCue: {},
+        corners:
+          Array.isArray(cfg.corners) && cfg.corners.length === 4
+            ? clonePtList(cfg.corners)
+            : [
+                { x: 0.38, y: 0.34 },
+                { x: 0.62, y: 0.34 },
+                { x: 0.62, y: 0.66 },
+                { x: 0.38, y: 0.66 }
+              ],
+        mask:
+          Array.isArray(cfg.mask) && cfg.mask.length >= 3
+            ? clonePtList(cfg.mask)
+            : clonePtList(RECT_8_MASK_DEFAULT),
+        H: null,
+        HInv: null
+      };
+      this.zones[id] = z;
+      return z;
+    }
+
+    addCustomSurface(opts = {}, persist = true) {
+      this.customCounter += 1;
+      const id = opts.id || `surf_${this.customCounter}`;
+      const offset = ((this.customCounter - 1) % 5) * 0.025;
+      const z = this.ensureCustomZone(id, {
+        label: opts.label || `หน้าฉาก ${this.customCounter}`,
+        color: opts.color || CUSTOM_PALETTE[(this.customCounter - 1) % CUSTOM_PALETTE.length],
+        source: opts.source || "left",
+        brightness: opts.brightness ?? 1.0,
+        edgeGlow: opts.edgeGlow ?? true,
+        warpMode: opts.warpMode || "warp",
+        corners: opts.corners || [
+          { x: 0.36 + offset, y: 0.34 + offset },
+          { x: 0.58 + offset, y: 0.34 + offset },
+          { x: 0.58 + offset, y: 0.66 + offset },
+          { x: 0.36 + offset, y: 0.66 + offset }
+        ]
+      });
+      this.activeZoneId = z.id;
+      this.editMode = "corners";
+      this.selectedPointIdx = 0;
+      this.applyZoneTransform(z);
+      this.rebuildOverlay();
+      if (persist) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
+      return z;
+    }
+
+    addIsometricCube(persist = true) {
+      // 3 vertex-snapped isometric cube faces meeting at shared center corner C
+      const T = { x: 0.50, y: 0.28 };
+      const LT = { x: 0.36, y: 0.38 };
+      const RT = { x: 0.64, y: 0.38 };
+      const C = { x: 0.50, y: 0.48 };
+      const LB = { x: 0.36, y: 0.66 };
+      const CB = { x: 0.50, y: 0.76 };
+      const RB = { x: 0.64, y: 0.66 };
+
+      const fTop = this.addCustomSurface(
+        {
+          label: "กล่อง 3D · บน",
+          color: "#06b6d4",
+          source: "platform",
+          brightness: 1.15,
+          edgeGlow: true,
+          warpMode: "warp",
+          corners: [T, RT, C, LT]
+        },
+        false
+      );
+      const fLeft = this.addCustomSurface(
+        {
+          label: "กล่อง 3D · ซ้าย",
+          color: "#a855f7",
+          source: "left",
+          brightness: 0.95,
+          edgeGlow: true,
+          warpMode: "warp",
+          corners: [LT, C, CB, LB]
+        },
+        false
+      );
+      const fRight = this.addCustomSurface(
+        {
+          label: "กล่อง 3D · ขวา",
+          color: "#ec4899",
+          source: "right",
+          brightness: 0.72,
+          edgeGlow: true,
+          warpMode: "warp",
+          corners: [C, RT, RB, CB]
+        },
+        false
+      );
+
+      this.activeZoneId = fLeft.id;
+      this.editMode = "corners";
+      this.applyAllTransforms();
+      if (persist) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
+      return [fTop, fLeft, fRight];
+    }
+
+    removeCustomSurface(zoneId, persist = true) {
+      const z = this.zones[zoneId];
+      if (!z || !z.isCustom) return false;
+      if (z.containerEl && z.containerEl.parentNode) {
+        z.containerEl.parentNode.removeChild(z.containerEl);
+      }
+      delete this.zones[zoneId];
+      if (this.activeZoneId === zoneId) {
+        this.activeZoneId = this.builtInIds[0] || Object.keys(this.zones)[0] || "center";
+      }
+      this.rebuildOverlay();
+      if (persist) {
+        this.saveState();
+        this.onChange(this.exportState());
+      }
+      return true;
+    }
+
+    getCustomSurfaces() {
+      return Object.values(this.zones).filter((z) => z.isCustom && z.canvasEl && z.ctx);
+    }
+
+    setSnapEnabled(enabled) {
+      this.snapEnabled = Boolean(enabled);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    snapCornerPoint(excludeZoneId, nx, ny, skipSnap = false) {
+      if (!this.snapEnabled || skipSnap) {
+        this.lastSnapPt = null;
+        return { x: nx, y: ny, snapped: false };
+      }
+      const SNAP_THRESH = 0.016;
+      let bestDist = SNAP_THRESH;
+      let best = null;
+      for (const z of Object.values(this.zones)) {
+        if (z.id === excludeZoneId || !z.enabled) continue;
+        for (const c of z.corners) {
+          const d = Math.hypot(c.x - nx, c.y - ny);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: c.x, y: c.y };
+          }
+        }
+      }
+      this.lastSnapPt = best;
+      return best ? { x: best.x, y: best.y, snapped: true } : { x: nx, y: ny, snapped: false };
+    }
+
+    setZoneProps(zoneId, patch = {}) {
+      const z = this.zones[zoneId];
+      if (!z || !patch || typeof patch !== "object") return;
+      if (typeof patch.label === "string" && patch.label.trim()) z.label = patch.label.trim().slice(0, 28);
+      if (["center", "left", "right", "platform"].includes(patch.source)) z.source = patch.source;
+      if (patch.brightness !== undefined && Number.isFinite(Number(patch.brightness))) {
+        z.brightness = Math.max(0.35, Math.min(1.4, Number(patch.brightness)));
+      }
+      if (typeof patch.edgeGlow === "boolean") z.edgeGlow = patch.edgeGlow;
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
     exportState() {
       const zonesOut = {};
-      for (const [id, z] of Object.entries(this.zones)) {
+      const zoneOrder = Object.keys(this.zones);
+      for (const id of zoneOrder) {
+        const z = this.zones[id];
+        const clonedCues = {};
+        for (const [cid, fit] of Object.entries(z.contentByCue || {})) {
+          clonedCues[cid] = this.normalizeFit(fit);
+        }
         zonesOut[id] = {
+          id: z.id,
+          label: z.label,
+          color: z.color,
+          isCustom: Boolean(z.isCustom),
+          source: z.source || z.id,
+          brightness: Number((z.brightness ?? 1.0).toFixed(2)),
+          edgeGlow: Boolean(z.edgeGlow),
           enabled: Boolean(z.enabled),
+          warpMode: z.warpMode === "upright" ? "upright" : "warp",
+          clipToFrame: z.clipToFrame !== false,
+          contentByCue: clonedCues,
           corners: clonePtList(z.corners),
           mask: clonePtList(z.mask)
         };
@@ -409,6 +803,9 @@
         preset: this.currentPreset,
         activeZoneId: this.activeZoneId,
         editMode: this.editMode,
+        activeCueId: this.activeCueId,
+        snapEnabled: this.snapEnabled,
+        zoneOrder,
         zones: zonesOut
       };
     }
@@ -417,10 +814,53 @@
       if (!data || typeof data !== "object") return false;
       const srcZones = data.zones || data;
       let updated = false;
+
+      // Remove stale custom surfaces not present in incoming state
+      for (const existingId of Object.keys(this.zones)) {
+        if (this.zones[existingId].isCustom && !srcZones[existingId]) {
+          this.removeCustomSurface(existingId, false);
+          updated = true;
+        }
+      }
+
+      // Recreate any custom surfaces listed in incoming state
+      const order = Array.isArray(data.zoneOrder) ? data.zoneOrder : Object.keys(srcZones);
+      for (const id of order) {
+        const incoming = srcZones[id];
+        if (!incoming || typeof incoming !== "object") continue;
+        if (!this.zones[id] && incoming.isCustom) {
+          this.ensureCustomZone(id, incoming);
+          updated = true;
+        }
+      }
+
       for (const [id, z] of Object.entries(this.zones)) {
         const incoming = srcZones[id];
         if (!incoming) continue;
         if (typeof incoming.enabled === "boolean") z.enabled = incoming.enabled;
+        if (typeof incoming.label === "string" && incoming.label.trim() && z.isCustom) z.label = incoming.label;
+        if (typeof incoming.color === "string" && z.isCustom) z.color = incoming.color;
+        if (["center", "left", "right", "platform"].includes(incoming.source)) z.source = incoming.source;
+        if (Number.isFinite(Number(incoming.brightness))) {
+          z.brightness = Math.max(0.35, Math.min(1.4, Number(incoming.brightness)));
+        }
+        if (typeof incoming.edgeGlow === "boolean") z.edgeGlow = incoming.edgeGlow;
+        if (incoming.warpMode === "upright" || incoming.warpMode === "warp") {
+          z.warpMode = incoming.warpMode;
+          updated = true;
+        }
+        if (typeof incoming.clipToFrame === "boolean") {
+          z.clipToFrame = incoming.clipToFrame;
+          updated = true;
+        }
+        if (incoming.contentByCue && typeof incoming.contentByCue === "object") {
+          const nextMap = {};
+          for (const [cid, fit] of Object.entries(incoming.contentByCue)) {
+            nextMap[String(cid)] = this.normalizeFit(fit);
+          }
+          z.contentByCue = nextMap;
+          updated = true;
+        }
         if (Array.isArray(incoming.corners) && incoming.corners.length === 4) {
           z.corners = incoming.corners.map((p) => ({
             x: Math.max(-0.25, Math.min(1.25, Number(p.x) || 0)),
@@ -436,13 +876,16 @@
           updated = true;
         }
       }
+      if (typeof data.snapEnabled === "boolean") {
+        this.snapEnabled = data.snapEnabled;
+      }
       if (typeof data.preset === "string" && this.presets[data.preset]) {
         this.currentPreset = data.preset;
       }
       if (typeof data.activeZoneId === "string" && this.zones[data.activeZoneId]) {
         this.activeZoneId = data.activeZoneId;
       }
-      if (data.editMode === "corners" || data.editMode === "mask") {
+      if (data.editMode === "corners" || data.editMode === "mask" || data.editMode === "content") {
         this.editMode = data.editMode;
       }
       if (updated) {
@@ -533,7 +976,7 @@
     }
 
     setEditMode(mode) {
-      if (mode !== "corners" && mode !== "mask") return;
+      if (mode !== "corners" && mode !== "mask" && mode !== "content") return;
       this.editMode = mode;
       this.selectedPointIdx = 0;
       this.rebuildOverlay();
@@ -576,6 +1019,86 @@
       this.onChange(this.exportState());
     }
 
+    setCurrentCue(cueId) {
+      const next = Number(cueId);
+      if (!Number.isFinite(next)) return;
+      this.activeCueId = next;
+      this.applyAllTransforms();
+    }
+
+    setZoneWarpMode(zoneId, mode) {
+      const z = this.zones[zoneId];
+      if (!z || (mode !== "upright" && mode !== "warp")) return;
+      z.warpMode = mode;
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    setZoneClip(zoneId, clipToFrame) {
+      const z = this.zones[zoneId];
+      if (!z) return;
+      z.clipToFrame = Boolean(clipToFrame);
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    setZoneContent(zoneId, cueId, fit) {
+      const z = this.zones[zoneId];
+      if (!z) return;
+      const cid = String(cueId ?? this.activeCueId ?? 0);
+      if (!z.contentByCue) z.contentByCue = {};
+      z.contentByCue[cid] = this.normalizeFit(fit);
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    applyZoneContentToAllCues(zoneId, fit, cueIds) {
+      const z = this.zones[zoneId];
+      if (!z) return;
+      const norm = this.normalizeFit(fit);
+      if (!z.contentByCue) z.contentByCue = {};
+      const ids = Array.isArray(cueIds) && cueIds.length ? cueIds : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      for (const cid of ids) {
+        z.contentByCue[String(cid)] = { ...norm };
+      }
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    resetZoneContent(zoneId, cueId) {
+      const z = this.zones[zoneId];
+      if (!z) return;
+      const cid = String(cueId ?? this.activeCueId ?? 0);
+      if (z.contentByCue) delete z.contentByCue[cid];
+      this.applyZoneTransform(z);
+      this.saveState();
+      this.onChange(this.exportState());
+    }
+
+    applyInnerContentTransform(z, baseScale) {
+      if (!z || !z.containerEl) return;
+      const fit = this.getZoneContentFit(z, this.activeCueId);
+      const finalScale = baseScale * fit.scale;
+      const txPct = (fit.x * 100).toFixed(2);
+      const tyPct = (fit.y * 100).toFixed(2);
+      const hasTransform =
+        Math.abs(finalScale - 1.0) > 0.002 ||
+        Math.abs(fit.x) > 0.002 ||
+        Math.abs(fit.y) > 0.002;
+      const cssTf = hasTransform
+        ? `translate(${txPct}%, ${tyPct}%) scale(${finalScale.toFixed(4)})`
+        : "";
+      for (const child of z.containerEl.children) {
+        if (child.style.transform !== cssTf) {
+          child.style.transform = cssTf;
+        }
+      }
+    }
+
     applyZoneTransform(z) {
       if (!z || !z.containerEl) return;
       const vw = window.innerWidth || 1280;
@@ -591,26 +1114,86 @@
       if (H) {
         z.H = H;
         z.HInv = invert3x3(H);
-        const cssMatrix = [
-          H[0][0], H[1][0], 0, H[2][0],
-          H[0][1], H[1][1], 0, H[2][1],
-          0, 0, 1, 0,
-          H[0][2], H[1][2], 0, H[2][2]
-        ]
-          .map((n) => n.toFixed(8))
-          .join(", ");
-        z.containerEl.style.transform = `matrix3d(${cssMatrix})`;
       }
 
-      const clipPts = z.mask
-        .map((p) => `${(p.x * 100).toFixed(2)}% ${(p.y * 100).toFixed(2)}%`)
-        .join(", ");
-      z.containerEl.style.clipPath = `polygon(${clipPts})`;
+      if (z.warpMode === "upright" && z.H) {
+        // Upright Mask/Crop mode: keep image 100% upright & 1:1 un-stretched, clipped to exact slanted/8-pt frame
+        const polyPts =
+          Array.isArray(z.mask) && z.mask.length >= 3
+            ? z.mask.map((p) => applyHomographyPt(z.H, p.x * z.stageW, p.y * z.stageH))
+            : dst;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [px, py] of polyPts) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        const bw = Math.max(8, maxX - minX);
+        const bh = Math.max(8, maxY - minY);
+        const cx = (minX + maxX) * 0.5;
+        const cy = (minY + maxY) * 0.5;
+
+        // Uniform scale covering entire polygon bounding box (zero skew, zero aspect distortion)
+        const sBox = Math.max(bw / z.stageW, bh / z.stageH);
+        const tx = cx - (z.stageW * sBox) * 0.5;
+        const ty = cy - (z.stageH * sBox) * 0.5;
+
+        z.containerEl.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${sBox.toFixed(6)})`;
+
+        const clipPts = polyPts
+          .map(([px, py]) => {
+            const lxPct = ((px - tx) / (z.stageW * sBox)) * 100;
+            const lyPct = ((py - ty) / (z.stageH * sBox)) * 100;
+            return `${lxPct.toFixed(2)}% ${lyPct.toFixed(2)}%`;
+          })
+          .join(", ");
+        const allowOverflow = z.clipToFrame === false;
+        z.containerEl.classList?.toggle?.("no-clip-zone", allowOverflow);
+        z.containerEl.style.clipPath = allowOverflow ? "none" : `polygon(${clipPts})`;
+
+        // Base contain-fit scale so 100% displays the full upright object cleanly inside the slanted/narrow frame
+        const containRatio = Math.min(bw / (z.stageW * sBox), bh / (z.stageH * sBox));
+        this.applyInnerContentTransform(z, containRatio);
+      } else {
+        // 3D Perspective Warp mode (Keystone homography)
+        if (H) {
+          const cssMatrix = [
+            H[0][0], H[1][0], 0, H[2][0],
+            H[0][1], H[1][1], 0, H[2][1],
+            0, 0, 1, 0,
+            H[0][2], H[1][2], 0, H[2][2]
+          ]
+            .map((n) => n.toFixed(8))
+            .join(", ");
+          z.containerEl.style.transform = `matrix3d(${cssMatrix})`;
+        }
+
+        const clipPts = z.mask
+          .map((p) => `${(p.x * 100).toFixed(2)}% ${(p.y * 100).toFixed(2)}%`)
+          .join(", ");
+        const allowOverflow = z.clipToFrame === false;
+        z.containerEl.classList?.toggle?.("no-clip-zone", allowOverflow);
+        z.containerEl.style.clipPath = allowOverflow ? "none" : `polygon(${clipPts})`;
+        this.applyInnerContentTransform(z, 1.0);
+      }
+
+      // Per-face 3D directional shading brightness + optional luminous 3D edge outline
+      const br = z.brightness ?? 1.0;
+      const targetFilter = Math.abs(br - 1.0) > 0.01 ? `brightness(${br.toFixed(2)})` : "";
+      if (z.containerEl.style.filter !== targetFilter) {
+        z.containerEl.style.filter = targetFilter;
+      }
+      z.containerEl.classList?.toggle?.("edge-glow-zone", Boolean(z.edgeGlow));
       z.containerEl.style.display = z.enabled ? "block" : "none";
     }
 
     applyAllTransforms() {
-      for (const z of Object.values(this.zones)) {
+      // Draw inactive zones first, active zone LAST so the focused zone is always on top for smooth dragging
+      const orderedZones = Object.values(this.zones).sort((a, b) =>
+        a.id === this.activeZoneId ? 1 : b.id === this.activeZoneId ? -1 : 0
+      );
+      for (const z of orderedZones) {
         this.applyZoneTransform(z);
       }
       if (this.active) this.rebuildOverlay();
@@ -636,7 +1219,7 @@
     selectCorner(idx) {
       const z = this.getZone(this.activeZoneId);
       if (!z) return;
-      const count = this.editMode === "mask" ? z.mask.length : 4;
+      const count = this.editMode === "mask" ? z.mask.length : this.editMode === "content" ? 4 : RECT_8_HANDLES.length;
       this.selectedPointIdx = ((idx % count) + count) % count;
       this.updateHandleSelection();
     }
@@ -650,10 +1233,28 @@
       if (!z) return;
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 720;
-      if (this.editMode === "corners") {
-        const c = z.corners[this.selectedPointIdx % 4];
-        c.x = Math.max(-0.25, Math.min(1.25, c.x + dxPx / vw));
-        c.y = Math.max(-0.25, Math.min(1.25, c.y + dyPx / vh));
+      if (this.editMode === "content") {
+        const box = this.getZoneContentScreenBox(z);
+        const cur = this.getZoneContentFit(z, this.activeCueId);
+        const cid = String(this.activeCueId ?? 0);
+        if (!z.contentByCue) z.contentByCue = {};
+        z.contentByCue[cid] = this.normalizeFit({
+          scale: cur.scale,
+          x: cur.x + dxPx / Math.max(10, box.wc),
+          y: cur.y + dyPx / Math.max(10, box.hc)
+        });
+      } else if (this.editMode === "corners") {
+        const spec = RECT_8_HANDLES[this.selectedPointIdx % RECT_8_HANDLES.length];
+        if (spec.type === "corner") {
+          const c = z.corners[spec.cornerIdx];
+          c.x = Math.max(-0.25, Math.min(1.25, c.x + dxPx / vw));
+          c.y = Math.max(-0.25, Math.min(1.25, c.y + dyPx / vh));
+        } else {
+          for (const ci of spec.pair) {
+            z.corners[ci].x = Math.max(-0.25, Math.min(1.25, z.corners[ci].x + dxPx / vw));
+            z.corners[ci].y = Math.max(-0.25, Math.min(1.25, z.corners[ci].y + dyPx / vh));
+          }
+        }
       } else if (z.H && z.HInv) {
         const mp = z.mask[this.selectedPointIdx % z.mask.length];
         const [sx, sy] = applyHomographyPt(z.H, mp.x * z.stageW, mp.y * z.stageH);
@@ -687,27 +1288,64 @@
 
       const activeZ = this.getZone(this.activeZoneId);
       if (this.bannerEl && activeZ) {
-        const modeTxt = this.editMode === "mask" ? "ตัดขอบผ้า (MASK)" : "ดึง 4 มุม (CORNERS)";
+        const modeTxt =
+          this.editMode === "content"
+            ? "ลาก/ย่อขยายวิดีโอแบบ CANVA (ดับเบิลคลิกสลับกลับ)"
+            : this.editMode === "mask"
+            ? `ดัดรูปอิสระ (${activeZ.mask.length} จุด MASK)`
+            : "ดึงกรอบสี่เหลี่ยม 8 จุด (CORNERS)";
         this.bannerEl.innerHTML =
           `<strong>MULTI-ZONE MAPPING · <span style="color:${activeZ.color}">${activeZ.label}</span> · ${modeTxt}</strong><br />` +
-          `<kbd>1</kbd> Center · <kbd>2</kbd> ซ้าย · <kbd>3</kbd> ขวา · <kbd>K</kbd> สลับ Corners/Mask · ` +
-          `<kbd>Tab</kbd>+<kbd>ลูกศร</kbd> ขยับละเอียด · <kbd>R</kbd> รีเซ็ตโซน · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก`;
+          `<kbd>1-4</kbd> เลือกโซน · <kbd>K</kbd> สลับกรอบ/ดัดรูป · <kbd>V</kbd>/ดับเบิลคลิก ลากวิดีโอแบบ Canva · ` +
+          `<kbd>Tab</kbd>+<kbd>ลูกศร</kbd> · <kbd>R</kbd> รีเซ็ต · <kbd>C</kbd>/<kbd>Esc</kbd> ล็อก`;
       }
 
-      const count = this.editMode === "mask" ? activeZ.mask.length : 4;
+      const isMask = this.editMode === "mask";
+      const isContent = this.editMode === "content";
+      const count = isMask ? activeZ.mask.length : isContent ? 4 : RECT_8_HANDLES.length;
       if (this.selectedPointIdx >= count) this.selectedPointIdx = 0;
 
+      const contentLabels = ["↖", "↗", "↘", "↙"];
       for (let i = 0; i < count; i++) {
+        const spec = isMask || isContent ? null : RECT_8_HANDLES[i];
+        const isEdge = !isMask && !isContent && spec.type === "edge";
         const handle = document.createElement("div");
-        handle.className = "keystone-handle" + (i === this.selectedPointIdx ? " selected" : "");
-        handle.textContent = this.editMode === "mask" ? `M${i + 1}` : CORNER_LABELS[i];
-        handle.style.borderColor = activeZ.color;
-        handle.style.color = activeZ.color;
+        handle.className =
+          "keystone-handle" +
+          (isEdge ? " edge-handle" : "") +
+          (i === this.selectedPointIdx ? " selected" : "");
+        handle.textContent = isMask ? `M${i + 1}` : isContent ? contentLabels[i] : spec.label;
+        handle.style.borderColor = isContent ? "#e879f9" : activeZ.color;
+        handle.style.color = isContent ? "#e879f9" : activeZ.color;
         handle.dataset.index = String(i);
 
         handle.addEventListener("pointerdown", (ev) => {
+          ev.preventDefault();
           ev.stopPropagation();
-          this.dragging = { zoneId: activeZ.id, mode: this.editMode, idx: i };
+          const vw = window.innerWidth || 1280;
+          const vh = window.innerHeight || 720;
+          if (this.editMode === "content") {
+            const box = this.getZoneContentScreenBox(activeZ);
+            const curFit = this.getZoneContentFit(activeZ, this.activeCueId);
+            this.dragging = {
+              zoneId: activeZ.id,
+              mode: "content",
+              idx: i,
+              vidCx: box.cx,
+              vidCy: box.cy,
+              startDist: Math.max(12, Math.hypot(ev.clientX - box.cx, ev.clientY - box.cy)),
+              startFit: { ...curFit }
+            };
+          } else {
+            this.dragging = {
+              zoneId: activeZ.id,
+              mode: this.editMode,
+              idx: i,
+              startX: ev.clientX / vw,
+              startY: ev.clientY / vh,
+              startCorners: clonePtList(activeZ.corners)
+            };
+          }
           this.selectCorner(i);
           handle.setPointerCapture(ev.pointerId);
         });
@@ -716,9 +1354,39 @@
           if (!this.dragging || this.dragging.idx !== i || this.dragging.zoneId !== activeZ.id) return;
           const vw = window.innerWidth || 1280;
           const vh = window.innerHeight || 720;
+          if (this.dragging.mode === "content") {
+            const curDist = Math.max(6, Math.hypot(ev.clientX - this.dragging.vidCx, ev.clientY - this.dragging.vidCy));
+            const nextScale = this.dragging.startFit.scale * (curDist / this.dragging.startDist);
+            const cid = String(this.activeCueId ?? 0);
+            if (!activeZ.contentByCue) activeZ.contentByCue = {};
+            activeZ.contentByCue[cid] = this.normalizeFit({
+              scale: nextScale,
+              x: this.dragging.startFit.x,
+              y: this.dragging.startFit.y
+            });
+            this.applyZoneTransform(activeZ);
+            this.updateOverlayGeometry();
+            return;
+          }
+          const nx = ev.clientX / vw;
+          const ny = ev.clientY / vh;
           if (this.dragging.mode === "corners") {
-            activeZ.corners[i].x = Math.max(-0.25, Math.min(1.25, ev.clientX / vw));
-            activeZ.corners[i].y = Math.max(-0.25, Math.min(1.25, ev.clientY / vh));
+            const sp = RECT_8_HANDLES[i];
+            if (sp.type === "corner") {
+              const clampedX = Math.max(-0.25, Math.min(1.25, nx));
+              const clampedY = Math.max(-0.25, Math.min(1.25, ny));
+              const snapped = this.snapCornerPoint(activeZ.id, clampedX, clampedY, ev.altKey);
+              activeZ.corners[sp.cornerIdx].x = snapped.x;
+              activeZ.corners[sp.cornerIdx].y = snapped.y;
+            } else {
+              this.lastSnapPt = null;
+              const dx = nx - this.dragging.startX;
+              const dy = ny - this.dragging.startY;
+              for (const ci of sp.pair) {
+                activeZ.corners[ci].x = Math.max(-0.25, Math.min(1.25, this.dragging.startCorners[ci].x + dx));
+                activeZ.corners[ci].y = Math.max(-0.25, Math.min(1.25, this.dragging.startCorners[ci].y + dy));
+              }
+            }
           } else {
             const st = this.screenToStage(ev.clientX, ev.clientY, activeZ.id);
             if (st) {
@@ -733,6 +1401,8 @@
         const stopDrag = () => {
           if (this.dragging && this.dragging.idx === i) {
             this.dragging = null;
+            this.lastSnapPt = null;
+            this.updateOverlayGeometry();
             this.saveState();
             this.onChange(this.exportState());
           }
@@ -753,14 +1423,18 @@
       const vh = window.innerHeight || 720;
       let svgMarkup = "";
 
-      for (const z of Object.values(this.zones)) {
+      // Draw inactive zones first, active zone LAST so the focused zone is always on top for smooth dragging
+      const orderedZones = Object.values(this.zones).sort((a, b) =>
+        a.id === this.activeZoneId ? 1 : b.id === this.activeZoneId ? -1 : 0
+      );
+      for (const z of orderedZones) {
         const isCurrent = z.id === this.activeZoneId;
         const pts = z.corners.map((c) => [c.x * vw, c.y * vh]);
         const ptsStr = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
         const strokeAlpha = !z.enabled ? 0.22 : isCurrent ? 0.95 : 0.45;
         const fillAlpha = !z.enabled ? 0.02 : isCurrent ? 0.08 : 0.03;
 
-        svgMarkup += `<polygon data-zone="${z.id}" points="${ptsStr}" fill="${z.color}" fill-opacity="${fillAlpha}" stroke="${z.color}" stroke-opacity="${strokeAlpha}" stroke-width="${isCurrent ? 2.4 : 1.4}" stroke-dasharray="${isCurrent ? "" : "6 5"}" style="pointer-events:auto;cursor:pointer;" />`;
+        svgMarkup += `<polygon data-zone="${z.id}" points="${ptsStr}" fill="${z.color}" fill-opacity="${fillAlpha}" stroke="${z.color}" stroke-opacity="${strokeAlpha}" stroke-width="${isCurrent ? 2.4 : 1.4}" stroke-dasharray="${isCurrent ? "" : "6 5"}" style="pointer-events:auto;cursor:${isCurrent ? "move" : "pointer"};" />`;
 
         if (isCurrent) {
           svgMarkup += `<line x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[2][0]}" y2="${pts[2][1]}" stroke="${z.color}" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="5 5" />`;
@@ -779,25 +1453,103 @@
         svgMarkup += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" fill="${z.color}" fill-opacity="${z.enabled ? 0.92 : 0.4}" font-size="13" font-family="monospace" font-weight="700" text-anchor="middle" dominant-baseline="middle" style="pointer-events:none;">${z.id.toUpperCase()}${z.enabled ? "" : " (OFF)"}</text>`;
       }
 
+      const activeZ = this.getZone(this.activeZoneId);
+      if (activeZ && this.editMode === "content") {
+        const vbox = this.getZoneContentScreenBox(activeZ);
+        const vStr = vbox.corners.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        svgMarkup += `<polygon data-content-drag="${activeZ.id}" points="${vStr}" fill="#e879f9" fill-opacity="0.14" stroke="#e879f9" stroke-opacity="0.96" stroke-width="2.4" style="pointer-events:auto;cursor:grab;" />`;
+        svgMarkup += `<text x="${vbox.cx.toFixed(1)}" y="${vbox.cy.toFixed(1)}" fill="#f5d0fe" font-size="13" font-family="monospace" font-weight="700" text-anchor="middle" dominant-baseline="middle" style="pointer-events:none;">DRAG VIDEO (CANVA)</text>`;
+      }
+
+      if (this.lastSnapPt) {
+        const sx = (this.lastSnapPt.x * vw).toFixed(1);
+        const sy = (this.lastSnapPt.y * vh).toFixed(1);
+        svgMarkup += `<circle cx="${sx}" cy="${sy}" r="14" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="4 3" style="pointer-events:none;" />`;
+        svgMarkup += `<circle cx="${sx}" cy="${sy}" r="4" fill="#38bdf8" style="pointer-events:none;" />`;
+      }
+
       this.svgEl.innerHTML = svgMarkup;
-      this.svgEl.querySelectorAll("polygon[data-zone]").forEach((poly) => {
+      this.svgEl.querySelectorAll("polygon[data-content-drag]").forEach((poly) => {
         poly.addEventListener("pointerdown", (ev) => {
-          const zid = poly.getAttribute("data-zone");
-          if (zid && zid !== this.activeZoneId) {
-            ev.stopPropagation();
-            this.setActiveZone(zid);
-          }
+          const zid = poly.getAttribute("data-content-drag");
+          const z = this.zones[zid];
+          if (!z) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const vbox = this.getZoneContentScreenBox(z);
+          this.moveDrag = {
+            kind: "content_pan",
+            zoneId: zid,
+            startPxX: ev.clientX,
+            startPxY: ev.clientY,
+            wc: vbox.wc,
+            hc: vbox.hc,
+            startFit: this.getZoneContentFit(z, this.activeCueId),
+            moved: false
+          };
+        });
+        poly.addEventListener("dblclick", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.setEditMode("corners");
         });
       });
 
-      const activeZ = this.getZone(this.activeZoneId);
+      this.svgEl.querySelectorAll("polygon[data-zone]").forEach((poly) => {
+        poly.addEventListener("pointerdown", (ev) => {
+          const zid = poly.getAttribute("data-zone");
+          if (!zid || !this.zones[zid]) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (zid !== this.activeZoneId) {
+            this.setActiveZone(zid);
+          }
+          const vw = window.innerWidth || 1280;
+          const vh = window.innerHeight || 720;
+          this.moveDrag = {
+            kind: "zone_move",
+            zoneId: zid,
+            startX: ev.clientX / vw,
+            startY: ev.clientY / vh,
+            startCorners: clonePtList(this.zones[zid].corners),
+            moved: false
+          };
+        });
+        poly.addEventListener("dblclick", (ev) => {
+          const zid = poly.getAttribute("data-zone");
+          if (!zid || !this.zones[zid]) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.activeZoneId = zid;
+          this.setEditMode(this.editMode === "content" ? "corners" : "content");
+        });
+      });
+
       if (!activeZ) return;
-      if (this.editMode === "corners") {
+      if (this.editMode === "content") {
+        const vbox = this.getZoneContentScreenBox(activeZ);
+        this.handleEls.forEach((h, i) => {
+          if (!vbox.corners[i]) return;
+          h.style.left = `${vbox.corners[i][0]}px`;
+          h.style.top = `${vbox.corners[i][1]}px`;
+          h.style.borderColor = "#e879f9";
+          h.style.color = "#e879f9";
+        });
+      } else if (this.editMode === "corners") {
         const pts = activeZ.corners.map((c) => [c.x * vw, c.y * vh]);
         this.handleEls.forEach((h, i) => {
-          if (!pts[i]) return;
-          h.style.left = `${pts[i][0]}px`;
-          h.style.top = `${pts[i][1]}px`;
+          const sp = RECT_8_HANDLES[i];
+          if (!sp) return;
+          let px = 0, py = 0;
+          if (sp.type === "corner") {
+            [px, py] = pts[sp.cornerIdx];
+          } else {
+            const [a, b] = sp.pair;
+            px = (pts[a][0] + pts[b][0]) * 0.5;
+            py = (pts[a][1] + pts[b][1]) * 0.5;
+          }
+          h.style.left = `${px}px`;
+          h.style.top = `${py}px`;
         });
       } else if (activeZ.H) {
         const mPts = activeZ.mask.map((p) => applyHomographyPt(activeZ.H, p.x * activeZ.stageW, p.y * activeZ.stageH));

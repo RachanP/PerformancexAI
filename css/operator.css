@@ -885,6 +885,12 @@ select:focus {
 .zone-editor-box {
   background: radial-gradient(circle at 50% 45%, #0e1624 0%, #05080f 100%);
   border: 1px solid rgba(56, 189, 248, 0.35);
+  touch-action: none;
+}
+
+#zone-editor-svg {
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .zone-handle {
@@ -912,4 +918,265 @@ select:focus {
   background: #ffffff;
   color: #090d16 !important;
   box-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+}
+
+.zone-handle.edge-handle {
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  border-radius: 5px;
+  font-size: 8px;
+}
+
+/* ============================================================================
+   STUDIO-STANDARD MULTI-SURFACE & ISOMETRIC MAPPING WORKSPACE
+   ============================================================================ */
+.zones-studio {
+  grid-template-columns: 1fr 340px !important;
+  gap: 10px;
+}
+
+.zone-canvas-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zone-studio-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zone-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zone-topbar-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.zone-select {
+  background: var(--bg-well);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.zone-select.compact {
+  padding: 4px 6px;
+  font-size: 11px;
+  flex: 1;
+}
+
+.zone-mode-bar {
+  display: flex;
+  justify-content: center;
+}
+
+.zone-mode-segmented {
+  width: min(100%, 480px);
+}
+
+.zone-stage-wrap {
+  background:
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    #06090f;
+  background-size: 28px 28px;
+}
+
+.zone-editor-box {
+  background:
+    linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    radial-gradient(circle at 50% 45%, #0d1522 0%, #05080f 100%);
+  background-size: 12.5% 16.666%, 12.5% 16.666%, 100% 100%;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  touch-action: none;
+}
+
+.zone-studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.zone-inspector-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.zone-layers-panel {
+  flex: 0 0 auto;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+
+.surface-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 165px;
+  padding-right: 2px;
+}
+
+.surface-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.surface-row:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.surface-row.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.surface-row.is-off {
+  opacity: 0.55;
+}
+
+.surface-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 9px;
+}
+
+.surface-name {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.surface-badge {
+  font-size: 9.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+}
+
+.surface-icon-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  width: 24px;
+  height: 22px;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.surface-icon-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.surface-icon-btn.on {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.surface-icon-btn.del:hover {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.6);
+}
+
+.zone-inspector-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inspector-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.inspector-group {
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.inspector-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.inspector-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.inspector-inline-field.hidden {
+  display: none;
+}
+
+.face-mini-grid.two-col {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.inspector-footer {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }

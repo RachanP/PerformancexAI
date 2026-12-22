@@ -417,16 +417,30 @@
   }
 
   function updateWingAndOverlayMedia(activeCue, masterVis) {
+    if (keystone && activeCue && keystone.activeCueId !== activeCue.id) {
+      keystone.setCurrentCue?.(activeCue.id);
+    }
     const dimVis = isBlackout ? 0 : masterVis;
     const wingOp = (activeCue?.wingMediaOpacity ?? 0.85) * dimVis;
+
+    // Live Tension-Reactive Speed (keeps original red color locked; speeds up heartbeat/scan with tension)
+    const tensionReactive = Boolean(activeCue?.tensionReactiveMedia);
+    const reactiveFilter = "";
+    const reactiveRate = tensionReactive ? Number((0.9 + fx.sceneTension * 0.9).toFixed(2)) : 1.0;
 
     // Left Wing video pool
     for (const [src, entry] of wingLeftMediaBySrc.entries()) {
       const show = Boolean(activeCue?.leftMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
       entry.el.style.opacity = show ? String(wingOp) : "0";
+      const targetFilter = show ? reactiveFilter : "";
+      if (entry.el.style.filter !== targetFilter) entry.el.style.filter = targetFilter;
       if (entry.type === "video") {
-        if (show && entry.el.paused) entry.el.play().catch(() => {});
-        else if (!show && !entry.el.paused) entry.el.pause();
+        if (show) {
+          if (Math.abs((entry.el.playbackRate || 1) - reactiveRate) > 0.03) entry.el.playbackRate = reactiveRate;
+          if (entry.el.paused) entry.el.play().catch(() => {});
+        } else if (!entry.el.paused) {
+          entry.el.pause();
+        }
       }
     }
 
@@ -434,20 +448,32 @@
     for (const [src, entry] of wingRightMediaBySrc.entries()) {
       const show = Boolean(activeCue?.rightMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
       entry.el.style.opacity = show ? String(wingOp) : "0";
+      const targetFilter = show ? reactiveFilter : "";
+      if (entry.el.style.filter !== targetFilter) entry.el.style.filter = targetFilter;
       if (entry.type === "video") {
-        if (show && entry.el.paused) entry.el.play().catch(() => {});
-        else if (!show && !entry.el.paused) entry.el.pause();
+        if (show) {
+          if (Math.abs((entry.el.playbackRate || 1) - reactiveRate) > 0.03) entry.el.playbackRate = reactiveRate;
+          if (entry.el.paused) entry.el.play().catch(() => {});
+        } else if (!entry.el.paused) {
+          entry.el.pause();
+        }
       }
     }
 
-    // Platform Front video pool (e.g., real Pixabay water caustics / Q02 glitch)
+    // Platform Front video pool (e.g., real Pixabay water caustics / Q02 glitch / Q05 ECG heartbeat)
     const platOp = (activeCue?.platformMediaOpacity ?? 0.94) * dimVis;
     for (const [src, entry] of platformMediaBySrc.entries()) {
       const show = Boolean(activeCue?.platformMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
       entry.el.style.opacity = show ? String(platOp) : "0";
+      const targetFilter = show ? reactiveFilter : "";
+      if (entry.el.style.filter !== targetFilter) entry.el.style.filter = targetFilter;
       if (entry.type === "video") {
-        if (show && entry.el.paused) entry.el.play().catch(() => {});
-        else if (!show && !entry.el.paused) entry.el.pause();
+        if (show) {
+          if (Math.abs((entry.el.playbackRate || 1) - reactiveRate) > 0.03) entry.el.playbackRate = reactiveRate;
+          if (entry.el.paused) entry.el.play().catch(() => {});
+        } else if (!entry.el.paused) {
+          entry.el.pause();
+        }
       }
     }
 
@@ -1095,6 +1121,49 @@
         case "SET_ZONE_MASK":
           keystone?.setZoneMask?.(msg.zoneId, msg.mask);
           break;
+        case "SET_ZONE_WARP_MODE":
+          keystone?.setZoneWarpMode?.(msg.zoneId, msg.mode);
+          broadcastState();
+          break;
+        case "SET_ZONE_CLIP":
+          keystone?.setZoneClip?.(msg.zoneId, Boolean(msg.clipToFrame));
+          broadcastState();
+          break;
+        case "ADD_CUSTOM_SURFACE":
+          keystone?.addCustomSurface?.(msg.opts || {}, true);
+          pushLog("ZONE", "เพิ่มหน้าฉาก 3D ใหม่");
+          broadcastState();
+          break;
+        case "ADD_ISO_CUBE":
+          keystone?.addIsometricCube?.(true);
+          pushLog("ZONE", "สร้างกล่อง Isometric 3 ด้านสำเร็จ");
+          broadcastState();
+          break;
+        case "REMOVE_CUSTOM_SURFACE":
+          keystone?.removeCustomSurface?.(msg.zoneId, true);
+          pushLog("ZONE", `ลบหน้าฉาก ${msg.zoneId}`);
+          broadcastState();
+          break;
+        case "SET_ZONE_PROPS":
+          keystone?.setZoneProps?.(msg.zoneId, msg.patch || {});
+          broadcastState();
+          break;
+        case "SET_SNAP_ENABLED":
+          keystone?.setSnapEnabled?.(Boolean(msg.value));
+          broadcastState();
+          break;
+        case "SET_ZONE_CONTENT":
+          keystone?.setZoneContent?.(msg.zoneId, msg.cueId, msg.fit);
+          break;
+        case "APPLY_ZONE_CONTENT_ALL":
+          keystone?.applyZoneContentToAllCues?.(msg.zoneId, msg.fit, CUES.map((c) => c.id));
+          pushLog("ZONE", `ใช้ขนาดภาพ ${msg.zoneId} กับทุกคิวแล้ว`);
+          broadcastState();
+          break;
+        case "RESET_ZONE_CONTENT":
+          keystone?.resetZoneContent?.(msg.zoneId, msg.cueId);
+          broadcastState();
+          break;
         case "RESET_ACTIVE_ZONE":
           keystone?.resetActiveZone?.();
           broadcastState();
@@ -1175,7 +1244,13 @@
       if (key === "4") { ev.preventDefault(); keystone.setActiveZone?.("platform"); return; }
       if (key === "k" || key === "K") {
         ev.preventDefault();
-        keystone.setEditMode?.(keystone.editMode === "mask" ? "corners" : "mask");
+        const nextMode = keystone.editMode === "corners" ? "mask" : "corners";
+        keystone.setEditMode?.(nextMode);
+        return;
+      }
+      if (key === "v" || key === "V") {
+        ev.preventDefault();
+        keystone.setEditMode?.(keystone.editMode === "content" ? "corners" : "content");
         return;
       }
       if (key === "r" || key === "R") { ev.preventDefault(); keystone.resetActiveZone?.(); return; }
@@ -1271,6 +1346,7 @@
         ],
         presets: CFG.zonePresets,
         defaultPreset: "pearly_3zone",
+        stageWrapperEl: wrapperEl,
         overlayEl: keystoneOverlayEl,
         svgEl: keystoneSvgEl,
         bannerEl: keystoneBannerEl,
@@ -1775,6 +1851,72 @@
             zoneColor: "#f59e0b",
             zoneLabel: "RAISED PLATFORM"
           });
+        }
+
+        // Render Dynamic Multi-Surface / Isometric Cube faces in lockstep at 60fps
+        const customSurfaces = keystone?.getCustomSurfaces?.() || [];
+        if (customSurfaces.length > 0) {
+          const vis = masterVisibility * (1 - dipCurtainAlpha);
+          const drawCover = (c2d, srcEl, dw, dh) => {
+            const sw = srcEl.videoWidth || srcEl.naturalWidth || srcEl.width || 0;
+            const sh = srcEl.videoHeight || srcEl.naturalHeight || srcEl.height || 0;
+            if (!sw || !sh) return;
+            const sr = sw / sh;
+            const dr = dw / dh;
+            let sx = 0, sy = 0, cw = sw, ch = sh;
+            if (sr > dr) {
+              cw = sh * dr;
+              sx = (sw - cw) * 0.5;
+            } else {
+              ch = sw / dr;
+              sy = (sh - ch) * 0.5;
+            }
+            c2d.drawImage(srcEl, sx, sy, cw, ch, 0, 0, dw, dh);
+          };
+
+          for (const surf of customSurfaces) {
+            if (!surf.enabled || !surf.ctx) continue;
+            const c2d = surf.ctx;
+            const sw = surf.stageW;
+            const sh = surf.stageH;
+            if (fx.showTestGrid) {
+              window.SV_STAGE_ZONES.drawTestGrid(c2d, sw, sh, surf.id, surf.color, surf.label);
+              continue;
+            }
+            c2d.save();
+            c2d.fillStyle = "#000000";
+            c2d.fillRect(0, 0, sw, sh);
+            if (vis > 0.01) {
+              c2d.globalAlpha = vis;
+              const srcKind = surf.source || "left";
+              let mediaEntry = null;
+              let procCanvas = null;
+              if (srcKind === "left") {
+                mediaEntry = cue?.leftMediaSrc ? wingLeftMediaBySrc.get(cue.leftMediaSrc) : null;
+                procCanvas = wingLeftCanvas;
+              } else if (srcKind === "right") {
+                mediaEntry = cue?.rightMediaSrc ? wingRightMediaBySrc.get(cue.rightMediaSrc) : null;
+                procCanvas = wingRightCanvas;
+              } else if (srcKind === "platform") {
+                mediaEntry = cue?.platformMediaSrc ? platformMediaBySrc.get(cue.platformMediaSrc) : null;
+                procCanvas = platformCanvas;
+              } else {
+                mediaEntry = cue?.mediaSrc ? mediaBySrc.get(cue.mediaSrc) : null;
+                procCanvas = p.canvas;
+              }
+
+              if (mediaEntry?.el) {
+                const isReady = mediaEntry.type === "video" ? mediaEntry.el.readyState >= 2 : mediaEntry.el.complete;
+                if (isReady) {
+                  try { drawCover(c2d, mediaEntry.el, sw, sh); } catch (_) {}
+                }
+              }
+              if (procCanvas) {
+                try { drawCover(c2d, procCanvas, sw, sh); } catch (_) {}
+              }
+            }
+            c2d.restore();
+          }
         }
       }
 

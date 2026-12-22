@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Control</title>
-    <link rel="stylesheet" href="css/operator.css?v=70" />
+    <link rel="stylesheet" href="css/operator.css?v=79" />
   </head>
   <body>
     <div class="studio-shell">
@@ -274,23 +274,48 @@
         </aside>
       </main>
 
-      <!-- Multi-Zone Projection Mapping Workspace (Projector #1) -->
-      <section id="zones-workspace" class="cal-workspace hidden">
+      <!-- Multi-Zone & 3D Isometric Projection Mapping Studio (Projector #1) -->
+      <section id="zones-workspace" class="cal-workspace zones-studio hidden">
         <div class="dock">
-          <div class="panel grow">
-            <div class="panel-header">
-              <h2 class="panel-title">ตั้งค่าโซนฉายโปรเจกเตอร์ตัวที่ 1 (Multi-Zone Mapping &amp; Mask)</h2>
-              <span class="meta-tag">ลากมุม/จุดตัดขอบผ้าได้สดจากหน้านี้ หรือกด C บนจอโปรเจกเตอร์</span>
+          <div class="panel grow zone-canvas-panel">
+            <!-- Top Studio Toolbar -->
+            <div class="zone-studio-topbar">
+              <div class="zone-topbar-group">
+                <span class="zone-topbar-label">ผังเวที</span>
+                <select id="zone-preset-select" class="zone-select">
+                  <option value="pearly_3zone">แบบ 2 · ปีกซ้าย-ขวา (3 โซน)</option>
+                  <option value="raised_stage">แบบ 1 · ยกพื้นแท่นกลาง (2 โซน)</option>
+                  <option value="hybrid_stage">แบบผสม Hybrid (4 โซน)</option>
+                  <option value="single_full">เต็มจอเดี่ยว 100%</option>
+                </select>
+              </div>
+
+              <div class="zone-topbar-group">
+                <button id="zones-test-grid-btn" class="btn-sm">ตารางเล็งขาว (3D Grid)</button>
+                <button id="zones-snap-btn" class="btn-sm active">ดูดมุมติดกัน: เปิด</button>
+                <button id="zones-proj-overlay-btn" class="btn-sm">ลากบนโปรเจกเตอร์ [C]</button>
+              </div>
             </div>
 
-            <div class="cal-stage-wrap">
+            <!-- Floating Mode Pill Bar (Figma / MadMapper Style) -->
+            <div class="zone-mode-bar">
+              <div class="segmented zone-mode-segmented">
+                <button class="active" data-zone-mode="corners">กรอบ 8 จุด (Perspective)</button>
+                <button data-zone-mode="mask">ดัดขอบ 8 จุด (Mask)</button>
+                <button data-zone-mode="content">ลากวิดีโอ (Canva)</button>
+              </div>
+            </div>
+
+            <!-- Main 16:9 Stage Mapping Canvas -->
+            <div class="cal-stage-wrap zone-stage-wrap">
               <div id="zone-editor-box" class="cal-canvas-box zone-editor-box">
                 <svg id="zone-editor-svg" class="cal-svg"></svg>
               </div>
             </div>
 
-            <div class="inline-row" style="justify-content:space-between;">
-              <span class="meta-tag">คลิกกรอบสีเพื่อสลับโซน: ฟ้า = ฉากหลัง · เขียว = ปีกซ้าย · แดง = ปีกขวา · ส้ม = แท่นยกพื้น · เหลือง = ตัดขอบ Mask</span>
+            <!-- Bottom Studio Footer -->
+            <div class="zone-studio-footer">
+              <span class="meta-tag">ลากกลางกรอบ = ย้าย · ลากมุมชนสัน = ดูดติดอัตโนมัติ (กด Alt ปลด) · <b>ดับเบิลคลิก</b> = ลากวิดีโอแบบ Canva</span>
               <div class="inline-row">
                 <button id="zones-export-btn" class="btn-sm">Export JSON</button>
                 <button id="zones-import-btn" class="btn-sm">Import JSON</button>
@@ -301,56 +326,105 @@
           </div>
         </div>
 
-        <aside class="dock">
-          <section class="panel">
+        <!-- Right Studio Inspector Dock -->
+        <aside class="dock zone-inspector-dock">
+          <!-- Card 1: Surfaces Layer List (MadMapper Style) -->
+          <section class="panel zone-layers-panel">
             <div class="panel-header">
-              <h2 class="panel-title">ผังเวที (Stage Presets · เทียบสด)</h2>
+              <h2 class="panel-title">หน้าฉาก (Surfaces)</h2>
+              <div class="inline-row" style="gap:4px;">
+                <button id="zone-add-quad-btn" class="btn-xs" title="เพิ่มหน้าสี่เหลี่ยม 3D ใหม่">+ หน้าเดี่ยว</button>
+                <button id="zone-add-cube-btn" class="btn-xs btn-primary" title="สร้างกล่อง Isometric 3 ด้านชนสันอัตโนมัติ">+ กล่อง 3 ด้าน</button>
+              </div>
             </div>
-            <div class="video-btn-grid">
-              <button id="preset-pearly-btn" class="btn-primary btn-sm">แบบ 2: ปีกซ้าย-ขวา</button>
-              <button id="preset-raised-btn" class="btn-sm">แบบ 1: ยกพื้นแท่นกลาง</button>
-            </div>
-            <div class="video-btn-grid" style="margin-top:4px;">
-              <button id="preset-hybrid-btn" class="btn-sm">แบบผสม Hybrid</button>
-              <button id="preset-single-btn" class="btn-sm">เต็มจอเดี่ยว 100%</button>
-            </div>
-            <div class="video-btn-grid" style="margin-top:4px;">
-              <button id="zones-test-grid-btn" class="btn-sm">Test Grid บนจอฉาย</button>
-              <button id="zones-proj-overlay-btn" class="btn-sm">เปิดลากบนโปรเจกเตอร์ [C]</button>
-            </div>
+            <div id="zone-surface-list" class="surface-list"></div>
           </section>
 
-          <section class="panel grow">
+          <!-- Card 2: Selected Surface Inspector -->
+          <section class="panel grow zone-inspector-panel">
             <div class="panel-header">
-              <h2 class="panel-title">เลือกโซนและโหมดปรับ</h2>
-              <span id="zone-active-tag" class="meta-tag">CENTER</span>
+              <h2 class="panel-title">ตั้งค่าหน้าฉาก</h2>
+              <span id="zone-active-tag" class="meta-tag">CENTER · 8PT</span>
             </div>
 
-            <div class="segmented" style="margin-bottom:6px;">
-              <button class="active" data-select-zone="center">ฉากหลัง</button>
-              <button data-select-zone="left">ปีกซ้าย</button>
-              <button data-select-zone="right">ปีกขวา</button>
-              <button data-select-zone="platform">แท่นยกพื้น</button>
-            </div>
+            <div class="inspector-scroll">
+              <!-- Section A: 3D Surface & Isometric Shading -->
+              <div class="inspector-group">
+                <div class="inspector-group-title">
+                  <span>1. รูปทรง &amp; มิติ 3D (Isometric)</span>
+                </div>
 
-            <div class="segmented" style="margin-bottom:8px;">
-              <button class="active" data-zone-mode="corners">ดึง 4 มุม (Corners)</button>
-              <button data-zone-mode="mask">ตัดขอบผ้า (Mask)</button>
-            </div>
+                <div id="zone-source-row" class="inspector-inline-field hidden">
+                  <span>แหล่งภาพ</span>
+                  <select id="zone-source-select" class="zone-select compact">
+                    <option value="left">ปีกซ้าย (Left Wing)</option>
+                    <option value="right">ปีกขวา (Right Wing)</option>
+                    <option value="platform">แท่นยกพื้น (Platform)</option>
+                    <option value="center">ฉากหลังกลาง (Center)</option>
+                  </select>
+                </div>
 
-            <div class="sub-section">
-              <div class="sub-head"><span>เปิด/ปิดแต่ละโซน (Output)</span></div>
-              <div class="toggle-grid">
-                <button id="zone-en-center" class="btn-xs active">Center: เปิด</button>
-                <button id="zone-en-left" class="btn-xs active">ปีกซ้าย: เปิด</button>
-                <button id="zone-en-right" class="btn-xs active">ปีกขวา: เปิด</button>
-                <button id="zone-en-platform" class="btn-xs">แท่นยกพื้น: ปิด</button>
+                <div class="segmented" style="margin-bottom:6px;">
+                  <button id="zone-warp-3d-btn" data-zone-warp="warp">บิดตามกรอบ 3D</button>
+                  <button id="zone-warp-upright-btn" data-zone-warp="upright">ตั้งตรงไม่เอียง</button>
+                </div>
+
+                <div class="toggle-grid" style="margin-bottom:6px;">
+                  <button id="zone-clip-toggle-btn" class="btn-xs active">ตัดขอบตามกรอบ: เปิด</button>
+                  <button id="zone-edge-glow-btn" class="btn-xs">ขอบเรืองแสง 3D: ปิด</button>
+                </div>
+
+                <div class="control-field">
+                  <div class="field-label">
+                    <span>แสงเงาหน้าฉาก (3D Shading)</span>
+                    <strong id="zone-brightness-val">100%</strong>
+                  </div>
+                  <input id="zone-brightness-slider" type="range" min="40" max="140" step="1" value="100" />
+                </div>
+              </div>
+
+              <!-- Section B: Per-Cue Video Position & Scale (Canva) -->
+              <div class="inspector-group">
+                <div class="inspector-group-title">
+                  <span>2. วิดีโอในกรอบ (Canva)</span>
+                  <strong id="zone-content-cue-tag" class="meta-tag">Q00 · CENTER</strong>
+                </div>
+
+                <div class="control-field" style="margin-bottom:4px;">
+                  <div class="field-label">
+                    <span>ขนาดภาพ (Scale)</span>
+                    <strong id="zone-scale-val">100%</strong>
+                  </div>
+                  <input id="zone-scale-slider" type="range" min="20" max="300" step="1" value="100" />
+                </div>
+
+                <div class="face-mini-grid two-col" style="margin-bottom:6px;">
+                  <label>เลื่อน X <span id="zone-x-val">0%</span><input id="zone-x-slider" type="range" min="-150" max="150" step="1" value="0" /></label>
+                  <label>เลื่อน Y <span id="zone-y-val">0%</span><input id="zone-y-slider" type="range" min="-150" max="150" step="1" value="0" /></label>
+                </div>
+
+                <div class="inline-row">
+                  <button id="zone-content-reset-btn" class="btn-xs" style="flex:1;">รีเซ็ตภาพคิวนี้</button>
+                  <button id="zone-content-all-btn" class="btn-xs" style="flex:1;">ใช้กับทุกคิว</button>
+                </div>
+              </div>
+
+              <!-- Section C: Mask Vertices -->
+              <div class="inspector-group">
+                <div class="inspector-group-title">
+                  <span>3. จุดดัดขอบ (Mask Vertices)</span>
+                </div>
+                <div class="inline-row">
+                  <button id="zone-mask-rect8-btn" class="btn-xs" style="flex:1.2;">สี่เหลี่ยม 8 จุด</button>
+                  <button id="zone-mask-add-btn" class="btn-xs">+ เพิ่มจุด</button>
+                  <button id="zone-mask-del-btn" class="btn-xs">- ลบจุด</button>
+                </div>
               </div>
             </div>
 
-            <div class="inline-row" style="margin-top:auto;">
-              <button id="zone-reset-active-btn" class="btn-sm" style="flex:1;">รีเซ็ตเฉพาะโซนที่เลือก</button>
-              <button id="zone-reset-all-btn" class="btn-danger btn-sm">รีเซ็ตทุกโซน</button>
+            <div class="inline-row inspector-footer">
+              <button id="zone-reset-active-btn" class="btn-sm" style="flex:1;">รีเซ็ตหน้านี้</button>
+              <button id="zone-reset-all-btn" class="btn-danger btn-sm">รีเซ็ตผังทั้งหมด</button>
             </div>
           </section>
         </aside>
@@ -436,7 +510,7 @@
       </footer>
     </div>
 
-    <script src="js/config.js?v=70"></script>
-    <script src="js/operator.js?v=70"></script>
+    <script src="js/config.js?v=79"></script>
+    <script src="js/operator.js?v=79"></script>
   </body>
 </html>

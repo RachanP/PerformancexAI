@@ -4,7 +4,7 @@
  */
 window.SV_CONFIG = {
   projectTitle: "Silenced Voices",
-  version: "v70",
+  version: "v79",
 
   stage: {
     // Logical drawing resolution of Center Backdrop surface
@@ -40,34 +40,39 @@ window.SV_CONFIG = {
         left: {
           enabled: true,
           corners: [
-            { x: 0.01, y: 0.54 },
-            { x: 0.25, y: 0.60 },
-            { x: 0.25, y: 0.96 },
+            { x: 0.01, y: 0.44 },
+            { x: 0.23, y: 0.44 },
+            { x: 0.23, y: 0.96 },
             { x: 0.01, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.04 },
-            { x: 0.62, y: 0.14 },
-            { x: 1.0, y: 0.52 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         right: {
           enabled: true,
           corners: [
-            { x: 0.75, y: 0.36 },
-            { x: 0.99, y: 0.30 },
+            { x: 0.77, y: 0.44 },
+            { x: 0.99, y: 0.44 },
             { x: 0.99, y: 0.96 },
-            { x: 0.75, y: 0.96 }
+            { x: 0.77, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.56 },
-            { x: 0.48, y: 0.30 },
-            { x: 0.76, y: 0.04 },
-            { x: 1.0, y: 0.02 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         platform: {
@@ -108,34 +113,39 @@ window.SV_CONFIG = {
         left: {
           enabled: false,
           corners: [
-            { x: 0.01, y: 0.54 },
-            { x: 0.25, y: 0.60 },
-            { x: 0.25, y: 0.96 },
+            { x: 0.01, y: 0.44 },
+            { x: 0.23, y: 0.44 },
+            { x: 0.23, y: 0.96 },
             { x: 0.01, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.04 },
-            { x: 0.62, y: 0.14 },
-            { x: 1.0, y: 0.52 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         right: {
           enabled: false,
           corners: [
-            { x: 0.75, y: 0.36 },
-            { x: 0.99, y: 0.30 },
+            { x: 0.77, y: 0.44 },
+            { x: 0.99, y: 0.44 },
             { x: 0.99, y: 0.96 },
-            { x: 0.75, y: 0.96 }
+            { x: 0.77, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.56 },
-            { x: 0.48, y: 0.30 },
-            { x: 0.76, y: 0.04 },
-            { x: 1.0, y: 0.02 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         platform: {
@@ -176,34 +186,39 @@ window.SV_CONFIG = {
         left: {
           enabled: true,
           corners: [
-            { x: 0.01, y: 0.54 },
-            { x: 0.24, y: 0.60 },
-            { x: 0.24, y: 0.96 },
+            { x: 0.01, y: 0.44 },
+            { x: 0.23, y: 0.44 },
+            { x: 0.23, y: 0.96 },
             { x: 0.01, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.04 },
-            { x: 0.62, y: 0.14 },
-            { x: 1.0, y: 0.52 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         right: {
           enabled: true,
           corners: [
-            { x: 0.76, y: 0.36 },
-            { x: 0.99, y: 0.30 },
+            { x: 0.77, y: 0.44 },
+            { x: 0.99, y: 0.44 },
             { x: 0.99, y: 0.96 },
-            { x: 0.76, y: 0.96 }
+            { x: 0.77, y: 0.96 }
           ],
           mask: [
-            { x: 0.0, y: 0.56 },
-            { x: 0.48, y: 0.30 },
-            { x: 0.76, y: 0.04 },
-            { x: 1.0, y: 0.02 },
+            { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
+            { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         platform: {
@@ -244,31 +259,39 @@ window.SV_CONFIG = {
         left: {
           enabled: false,
           corners: [
-            { x: 0.01, y: 0.54 },
-            { x: 0.25, y: 0.60 },
-            { x: 0.25, y: 0.96 },
+            { x: 0.01, y: 0.44 },
+            { x: 0.23, y: 0.44 },
+            { x: 0.23, y: 0.96 },
             { x: 0.01, y: 0.96 }
           ],
           mask: [
             { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
             { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         right: {
           enabled: false,
           corners: [
-            { x: 0.75, y: 0.36 },
-            { x: 0.99, y: 0.30 },
+            { x: 0.77, y: 0.44 },
+            { x: 0.99, y: 0.44 },
             { x: 0.99, y: 0.96 },
-            { x: 0.75, y: 0.96 }
+            { x: 0.77, y: 0.96 }
           ],
           mask: [
             { x: 0.0, y: 0.0 },
+            { x: 0.5, y: 0.0 },
             { x: 1.0, y: 0.0 },
+            { x: 1.0, y: 0.5 },
             { x: 1.0, y: 1.0 },
-            { x: 0.0, y: 1.0 }
+            { x: 0.5, y: 1.0 },
+            { x: 0.0, y: 1.0 },
+            { x: 0.0, y: 0.5 }
           ]
         },
         platform: {
@@ -395,10 +418,17 @@ window.SV_CONFIG = {
       code: "Q05",
       hotkey: "5",
       name: "S5 · ส.ส. แถลง + จับเท็จ (Interrogation)",
-      subtitle: "จอหลัง FACE SCAN + LIE DETECTION + ปีกซ้าย ● REC + ปีกขวาเกจจับเท็จ",
+      subtitle: "จอหลัง FACE SCAN + ปีกซ้าย 3D สแกนสมอง (แดง) + ปีกขวา HUD เรดาร์ (แดง) + แท่นล่างกราฟชีพจร ECG (แดง)",
       kind: "procedural",
       mediaSrc: null,
-      wingsActive: true,
+      leftMediaSrc: "assets/q05_wing_left_brain.mp4?v=73",
+      rightMediaSrc: "assets/q05_wing_right_hud.mp4",
+      platformMediaSrc: "assets/q05_platform_ecg.mp4",
+      wingMediaOpacity: 0.94,
+      platformMediaOpacity: 0.96,
+      rightMirror: false,
+      tensionReactiveMedia: true,
+      wingsActive: false,
       sceneVisual: "interrogation",
       trackingMode: "off",
       defaultTransition: "fade",
@@ -520,7 +550,7 @@ window.SV_CONFIG = {
 
   storageKeys: {
     keystone: "sv_backdrop_keystone_v1",
-    multiZone: "sv_multizone_mapping_v1",
+    multiZone: "sv_multizone_mapping_v2",
     trackingSettings: "sv_tracking_settings_v1"
   },
 

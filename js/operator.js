@@ -181,6 +181,10 @@
   let calClipOutside = true;
   let calHandles = [];
   let activeTab = "live";
+  let mappingStudio = null;
+  let liveSceneTension = 0.32;
+  let liveDimmerVal = 1.0;
+  let liveActorsCache = [];
 
   let activeCueId = CUES[0] ? CUES[0].id : 0;
   let isBlackout = false;
@@ -264,7 +268,10 @@
     isBlackout = false;
     send({ type: "SET_CUE", cueId });
     updateLocalCueHighlight();
-    if (activeTab === "zones") syncZoneButtonsUI();
+    if (activeTab === "zones") {
+      if (mappingStudio) mappingStudio.renderOverlay();
+      else syncZoneButtonsUI();
+    }
   }
 
   function fireNextCue() {
@@ -300,7 +307,8 @@
     if (tabZonesBtn) tabZonesBtn.classList.toggle("active", isZones);
     tabCalBtn.classList.toggle("active", isCal);
     if (isCal) renderCalOverlay();
-    if (isZones) renderZoneEditor();
+    if (mappingStudio) mappingStudio.setVisible(isZones);
+    else if (isZones) renderZoneEditor();
   }
 
   function persistCameraQuadLocally() {
@@ -1161,10 +1169,24 @@
   window.addEventListener("pointerup", endZoneMoveDrag);
   window.addEventListener("pointercancel", endZoneMoveDrag);
 
-  // Wire Multi-Zone & 3D Isometric Studio Controls
+  // Wire Live Show Quick Mapping Preset Controls (Independent Mapping System)
   document.querySelectorAll("[data-quick-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      send({ type: "SET_ZONE_PRESET", preset: btn.dataset.quickPreset });
+      const presetId = btn.dataset.quickPreset;
+      document.querySelectorAll("[data-quick-preset]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.quickPreset === presetId);
+      });
+      if (zonePresetBadge) {
+        zonePresetBadge.textContent = presetId === "stage_fullscreen_cue" ? "Full Cue Backdrop" : "3-Object Stage";
+      }
+      if (mappingStudio && window.SV_MAPPING) {
+        mappingStudio.mappingState = window.SV_MAPPING.createDefaultMappingState(presetId);
+        mappingStudio.pushMappingToBackdrop(true);
+        mappingStudio.renderAll();
+      } else if (window.SV_MAPPING) {
+        const nextMap = window.SV_MAPPING.createDefaultMappingState(presetId);
+        send({ type: "SET_MAPPING_STATE", mappingState: nextMap });
+      }
     });
   });
   zonePresetSelect?.addEventListener("change", () => {
@@ -1406,6 +1428,7 @@
   // Live Scene Controls (Q04..Q12)
   function applyTensionPct(pct) {
     const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    liveSceneTension = clamped / 100;
     if (tensionSlider) tensionSlider.value = String(clamped);
     if (tensionVal) tensionVal.textContent = `${clamped}%`;
     if (tensionBadge) tensionBadge.textContent = `${clamped}%`;
@@ -1525,7 +1548,10 @@
   buildCalHandles();
   window.addEventListener("resize", () => {
     if (activeTab === "cal") renderCalOverlay();
-    if (activeTab === "zones") renderZoneEditor();
+    if (activeTab === "zones") {
+      if (mappingStudio) { mappingStudio.renderOverlay(); mappingStudio.renderTimeline(); }
+      else renderZoneEditor();
+    }
   });
 
   document.getElementById("cal-reset-quad-btn").addEventListener("click", () => {
@@ -1569,6 +1595,7 @@
 
   dimmerSlider.addEventListener("input", () => {
     const pct = Number(dimmerSlider.value);
+    liveDimmerVal = pct / 100;
     dimmerVal.textContent = `${pct}%`;
     send({ type: "SET_DIMMER", value: pct / 100 });
   });
@@ -1657,45 +1684,8 @@
     const tag = (document.activeElement?.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
 
-    if (activeTab === "zones") {
-      const z = zoneState.zones?.[zoneState.activeZoneId];
-      if (z) {
-        const isMask = zoneState.editMode === "mask";
-        const count = isMask ? z.mask.length : RECT_8_HANDLES.length;
-        const step = ev.shiftKey ? 0.025 : 0.005;
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(ev.key)) {
-          ev.preventDefault();
-          const dx = ev.key === "ArrowLeft" ? -step : ev.key === "ArrowRight" ? step : 0;
-          const dy = ev.key === "ArrowUp" ? -step : ev.key === "ArrowDown" ? step : 0;
-          if (isMask) {
-            const mp = z.mask[zoneSelectedIdx % z.mask.length];
-            mp.x = Math.max(0, Math.min(1, mp.x + dx));
-            mp.y = Math.max(0, Math.min(1, mp.y + dy));
-            send({ type: "SET_ZONE_MASK", zoneId: zoneState.activeZoneId, mask: z.mask });
-          } else {
-            const sp = RECT_8_HANDLES[zoneSelectedIdx % RECT_8_HANDLES.length];
-            if (sp.type === "corner") {
-              const c = z.corners[sp.cornerIdx];
-              c.x = Math.max(-0.15, Math.min(1.15, c.x + dx));
-              c.y = Math.max(-0.15, Math.min(1.15, c.y + dy));
-            } else {
-              for (const ci of sp.pair) {
-                z.corners[ci].x = Math.max(-0.15, Math.min(1.15, z.corners[ci].x + dx));
-                z.corners[ci].y = Math.max(-0.15, Math.min(1.15, z.corners[ci].y + dy));
-              }
-            }
-            send({ type: "SET_ZONE_CORNERS", zoneId: zoneState.activeZoneId, corners: z.corners });
-          }
-          updateZoneEditorVisuals();
-          return;
-        }
-        if (ev.key === "Tab") {
-          ev.preventDefault();
-          zoneSelectedIdx = (zoneSelectedIdx + 1) % count;
-          updateZoneEditorVisuals();
-          return;
-        }
-      }
+    if (activeTab === "zones" && mappingStudio) {
+      if (mappingStudio.handleKeyDown(ev)) return;
     }
 
     if (activeTab === "cal") {
@@ -1892,8 +1882,14 @@
       return;
     }
 
+    if (msg.type === "TIMELINE_SYNC" && msg.payload) {
+      mappingStudio?.receiveTimelineClock(msg.payload);
+      return;
+    }
+
     if (msg.type === "TRACK_SYNC" && msg.payload) {
       const tp = msg.payload;
+      liveActorsCache = Array.isArray(tp.actors) ? tp.actors : [];
       if (rtcConnected && lastTrackingMeta) {
         const merged = { ...lastTrackingMeta, handDots: tp.handDots, inferMs: tp.inferMs };
         if (activeTab === "cal") {
@@ -1930,12 +1926,30 @@
     updateLocalCueHighlight();
 
     document.getElementById("toggle-keystone-btn").classList.toggle("active", Boolean(s.calibrationActive));
+    document.getElementById("ms-proj-overlay-btn")?.classList.toggle("active", Boolean(s.calibrationActive));
     zonesProjOverlayBtn?.classList.toggle("active", Boolean(s.calibrationActive));
 
-    if (s.zoneState && !zoneDragging) {
-      zoneState = s.zoneState;
-      syncZoneButtonsUI();
-      if (activeTab === "zones") renderZoneEditor();
+    if (s.mappingState && mappingStudio) {
+      mappingStudio.receiveMappingFromBackdrop(s.mappingState);
+      if (zonePresetBadge) {
+        zonePresetBadge.textContent =
+          s.mappingState.preset === "stage_fullscreen_cue" ? "Full Cue Backdrop" : "3-Object Stage";
+      }
+      document.querySelectorAll("[data-quick-preset]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.quickPreset === s.mappingState.preset);
+      });
+    }
+    if (s.timelineState && mappingStudio) {
+      mappingStudio.receiveTimelineStateFromBackdrop(s.timelineState);
+    } else if (s.timeline && mappingStudio) {
+      mappingStudio.receiveTimelineClock(s.timeline);
+    }
+    if (s.fx) {
+      if (typeof s.fx.dimmer === "number") liveDimmerVal = s.fx.dimmer;
+      if (typeof s.fx.sceneTension === "number") liveSceneTension = s.fx.sceneTension;
+    }
+    if (Array.isArray(s.actors)) {
+      liveActorsCache = s.actors;
     }
 
     if (s.fx) {
@@ -2199,6 +2213,88 @@
       send({ type: "REQUEST_SYNC", opSessionId: OP_SESSION_ID });
     }
   }, 900);
+
+  // Initialize 4-Region Independent Projection Mapping Studio & Master Timeline
+  if (window.SV_STUDIO_UI && window.SV_MAPPING && window.SV_TIMELINE && window.SV_CONTENT && window.SV_COMPOSITOR) {
+    mappingStudio = new window.SV_STUDIO_UI.MappingStudioUI({
+      cfg: CFG,
+      send,
+      getBackdropConnected: () => performance.now() - lastBackdropSeenMs <= 1800,
+      getCueState: () => ({
+        tension: liveSceneTension,
+        waterSafe: liveWaterSafe,
+        dimmer: liveDimmerVal,
+        isBlackout,
+        actors: liveActorsCache.map((a) => ({
+          x: (a.x || 0) / (CFG.stage.width || 1280),
+          y: (a.y || 0) / (CFG.stage.height || 720),
+          speed: 0.25
+        }))
+      })
+    });
+    // Mirror active cue's REAL wing & backdrop MP4 videos inside Mapping Studio preview
+    mappingStudio.contentPool.cueAutoRenderer = (ctx, w, h, groupId, opts) => {
+      const cue = CUES.find((c) => c.id === activeCueId) || CUES[0];
+      const drawPoolVideo = (src, mirrorX = false) => {
+        if (!src) return false;
+        const entry = mappingStudio.contentPool.getMedia(src);
+        if (entry.type === "video") {
+          mappingStudio.contentPool.syncVideoToClock(
+            entry,
+            opts?.sampleTime || 0,
+            Boolean(opts?.playing),
+            opts?.playbackRate || 1,
+            true
+          );
+          if (entry.el.readyState >= 2) {
+            ctx.save();
+            if (mirrorX) {
+              ctx.translate(w, 0);
+              ctx.scale(-1, 1);
+            }
+            window.SV_CONTENT.drawCoverMedia(ctx, entry.el, w, h);
+            ctx.restore();
+            return true;
+          }
+        } else if (entry.el.complete && entry.el.naturalWidth > 0) {
+          window.SV_CONTENT.drawCoverMedia(ctx, entry.el, w, h);
+          return true;
+        }
+        return false;
+      };
+
+      if (groupId === "left") {
+        if (drawPoolVideo(cue?.leftMediaSrc, false)) return;
+        if (cue?.sceneVisual) {
+          window.SV_CONTENT.drawWaterVeins(ctx, w, h, opts?.sampleTime || 0, opts);
+          return;
+        }
+      } else if (groupId === "right") {
+        if (drawPoolVideo(cue?.rightMediaSrc, Boolean(cue?.rightMirror))) return;
+        if (cue?.sceneVisual) {
+          window.SV_CONTENT.drawECGTelemetry(ctx, w, h, opts?.sampleTime || 0, opts);
+          return;
+        }
+      } else if (groupId === "center") {
+        if (drawPoolVideo(cue?.platformMediaSrc, false)) return;
+        if (cue?.sceneVisual) {
+          window.SV_CONTENT.drawWaterVeins(ctx, w, h, opts?.sampleTime || 0, opts);
+          return;
+        }
+      } else if (groupId === "background") {
+        if (monitorLiveVid && monitorLiveVid.readyState >= 2 && parseFloat(monitorLiveVid.style.opacity || "0") > 0.05) {
+          window.SV_CONTENT.drawCoverMedia(ctx, monitorLiveVid, w, h);
+          return;
+        }
+        if (monitorLiveImg && monitorLiveImg.complete && monitorLiveImg.naturalWidth > 0 && parseFloat(monitorLiveImg.style.opacity || "0") > 0.05) {
+          window.SV_CONTENT.drawCoverMedia(ctx, monitorLiveImg, w, h);
+          return;
+        }
+        if (drawPoolVideo(cue?.mediaSrc, false)) return;
+      }
+      window.SV_CONTENT.drawAtmosphericParticles(ctx, w, h, opts?.sampleTime || 0, opts);
+    };
+  }
 
   updateLocalCueHighlight();
   send({ type: "REQUEST_SYNC", opSessionId: OP_SESSION_ID });

@@ -23,6 +23,31 @@ body {
   inset: 0;
   background-color: #000000;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#projection-output-canvas {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: min(100vw, 177.7778vh);
+  height: min(100vh, 56.25vw);
+  background-color: #000000;
+}
+
+/* Keep legacy cue video elements & p5 canvas mounted (non-display:none) so Chromium keeps decoding frames */
+#stage-sources {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1280px;
+  height: 720px;
+  opacity: 0.001;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
 }
 
 #stage-wrapper.hide-cursor {

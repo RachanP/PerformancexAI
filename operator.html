@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Control</title>
-    <link rel="stylesheet" href="css/operator.css?v=83" />
+    <link rel="stylesheet" href="css/operator.css?v=86" />
   </head>
   <body>
     <div class="studio-shell">
@@ -142,25 +142,23 @@
               <input id="roi-top-slider" type="range" min="0" max="80" value="0" />
             </div>
 
-            <!-- SECTION 1: Multi-Zone Projection Quick Controls -->
+            <!-- SECTION 1: Independent Projection Mapping Quick Controls -->
             <div class="sub-section">
               <div class="sub-head">
-                <span>โปรเจกเตอร์ตัวที่ 1 (สลับผังเวทีเทียบสด)</span>
-                <span id="zone-preset-badge" class="meta-tag">แบบ 2 · ปีกซ้าย-ขวา</span>
+                <span>Projection Output (Independent Surfaces)</span>
+                <span id="zone-preset-badge" class="meta-tag">3-Object Stage</span>
               </div>
               <div class="segmented" style="margin-bottom:5px;">
-                <button class="active" data-quick-preset="pearly_3zone">แบบ 2: ปีกซ้าย-ขวา</button>
-                <button data-quick-preset="raised_stage">แบบ 1: ยกพื้นแท่นกลาง</button>
-                <button data-quick-preset="hybrid_stage">ผสม Hybrid</button>
-                <button data-quick-preset="single_full">เต็มจอ 100%</button>
+                <button class="active" data-quick-preset="stage_3object">3-Object Stage</button>
+                <button data-quick-preset="stage_fullscreen_cue">Full Cue Backdrop</button>
               </div>
               <div class="toggle-grid">
-                <button id="toggle-keystone-btn" class="btn-sm">ดึงมุมบนจอ [C]</button>
+                <button id="toggle-keystone-btn" class="btn-sm">Projector Overlay [C]</button>
                 <button id="toggle-test-grid-btn" class="btn-sm">Test Grid</button>
-                <button id="reset-keystone-btn" class="btn-sm">รีเซ็ตโซน</button>
-                <button id="flip-x-btn" class="btn-sm">กลับซ้าย-ขวา</button>
-                <button id="flip-y-btn" class="btn-sm">กลับบน-ล่าง</button>
-                <button id="open-zones-tab-btn" class="btn-sm">แก้โซนละเอียด</button>
+                <button id="reset-keystone-btn" class="btn-sm">Reset Mapping</button>
+                <button id="flip-x-btn" class="btn-sm">Flip X</button>
+                <button id="flip-y-btn" class="btn-sm">Flip Y</button>
+                <button id="open-zones-tab-btn" class="btn-sm btn-primary">Mapping Studio</button>
               </div>
             </div>
 
@@ -274,181 +272,131 @@
         </aside>
       </main>
 
-      <!-- Multi-Zone & 3D Isometric Projection Mapping Studio (Projector #1) -->
-      <section id="zones-workspace" class="cal-workspace zones-studio hidden">
-        <div class="dock">
-          <div class="panel grow zone-canvas-panel">
-            <!-- Top Studio Toolbar -->
-            <div class="zone-studio-topbar">
-              <div class="zone-topbar-group">
-                <span class="zone-topbar-label">ผังเวที</span>
-                <select id="zone-preset-select" class="zone-select">
-                  <option value="pearly_3zone">แบบ 2 · ปีกซ้าย-ขวา (3 โซน)</option>
-                  <option value="raised_stage">แบบ 1 · ยกพื้นแท่นกลาง (2 โซน)</option>
-                  <option value="hybrid_stage">แบบผสม Hybrid (4 โซน)</option>
-                  <option value="single_full">เต็มจอเดี่ยว 100%</option>
-                </select>
-              </div>
-
-              <div class="zone-topbar-group">
-                <button id="zones-test-grid-btn" class="btn-sm">ตารางเล็งขาว (3D Grid)</button>
-                <button id="zones-snap-btn" class="btn-sm active">ดูดมุมติดกัน: เปิด</button>
-                <button id="zones-proj-overlay-btn" class="btn-sm">ลากบนโปรเจกเตอร์ [C]</button>
-              </div>
+      <!-- Independent Projection Mapping Studio (4-Region Professional Layout) -->
+      <section id="zones-workspace" class="cal-workspace mapping-studio hidden">
+        <!-- Top Row: Left Objects | Center Workspace | Right Properties -->
+        <div class="mapping-studio-top">
+          <!-- LEFT PANEL: Mapping Objects -->
+          <aside class="ms-pane ms-left">
+            <div class="ms-pane-head">
+              <h2>Mapping Objects</h2>
+              <select id="ms-preset-select" class="zone-select compact" title="Stage Mapping Preset">
+                <option value="stage_3object">3-Object (Original Cue Videos)</option>
+                <option value="stage_3object_fx">3-Object (New FX Demo)</option>
+                <option value="stage_fullscreen_cue">Full Cue Backdrop</option>
+              </select>
             </div>
-
-            <!-- Floating Mode Pill Bar (Figma / MadMapper Style) -->
-            <div class="zone-mode-bar">
-              <div class="segmented zone-mode-segmented">
-                <button class="active" data-zone-mode="corners">กรอบ 8 จุด (Perspective)</button>
-                <button data-zone-mode="mask">ดัดขอบ 8 จุด (Mask)</button>
-                <button data-zone-mode="content">ลากวิดีโอ (Canva)</button>
-              </div>
-            </div>
-
-            <!-- Main 16:9 Stage Mapping Canvas -->
-            <div class="cal-stage-wrap zone-stage-wrap">
-              <div id="zone-editor-box" class="cal-canvas-box zone-editor-box">
-                <svg id="zone-editor-svg" class="cal-svg"></svg>
-              </div>
-            </div>
-
-            <!-- Bottom Studio Footer -->
-            <div class="zone-studio-footer">
-              <span class="meta-tag">ลากกลางกรอบ = ย้าย · ลากมุมชนสัน = ดูดติดอัตโนมัติ (กด Alt ปลด) · <b>ดับเบิลคลิก</b> = ลากวิดีโอแบบ Canva</span>
+            <div id="ms-objects-tree" class="ms-objects-tree"></div>
+            <div class="ms-left-footer">
               <div class="inline-row">
-                <button id="zones-export-btn" class="btn-sm">Export JSON</button>
-                <button id="zones-import-btn" class="btn-sm">Import JSON</button>
-                <input id="zones-import-input" type="file" accept=".json,application/json" style="display:none;" />
-                <button id="zones-done-btn" class="btn-primary btn-sm">กลับหน้าคุมการแสดง</button>
+                <button id="ms-export-btn" class="btn-xs" style="flex:1;">Export JSON</button>
+                <button id="ms-import-btn" class="btn-xs" style="flex:1;">Import JSON</button>
+                <input id="ms-import-input" type="file" accept=".json,application/json" style="display:none;" />
+              </div>
+              <button id="ms-reset-all-btn" class="btn-xs btn-danger">Reset Default 3-Object Layout</button>
+            </div>
+          </aside>
+
+          <!-- CENTER PANEL: Mapping Workspace (Live Synchronized Preview + Interactive SVG) -->
+          <section class="ms-pane ms-center">
+            <div class="ms-toolbar">
+              <div class="segmented ms-tool-group">
+                <button type="button" data-ms-tool="select" title="Move group/object">Select</button>
+                <button type="button" data-ms-tool="corners" title="4-corner perspective & edges">Corners</button>
+                <button type="button" data-ms-tool="mesh" class="active" title="Edit individual mesh vertices">Mesh</button>
+                <button type="button" data-ms-tool="mask" title="Edit custom polygon mask (double-click edge to add)">Mask</button>
+                <button type="button" data-ms-tool="content" title="Pan visual content inside geometry">Content</button>
+              </div>
+              <div class="ms-toolbar-right">
+                <button type="button" id="ms-toggle-guides" class="btn-xs active">Guides: ON</button>
+                <button type="button" id="ms-toggle-masks" class="btn-xs active">Masks: ON</button>
+                <button type="button" id="ms-toggle-wire" class="btn-xs active">Mesh: ON</button>
+                <button type="button" id="ms-toggle-snap" class="btn-xs active">Snap: ON</button>
+              </div>
+            </div>
+
+            <div class="ms-toolbar sub">
+              <div class="segmented ms-preview-group">
+                <button type="button" data-ms-preview="live" class="active">Live Output</button>
+                <button type="button" data-ms-preview="test_grid">Test Grid</button>
+                <button type="button" data-ms-preview="blackout">Blackout</button>
+              </div>
+              <div class="ms-toolbar-right">
+                <select id="ms-output-res" class="zone-select compact" style="width:auto;" title="Output Resolution">
+                  <option value="1280x720">1280×720 (16:9)</option>
+                  <option value="1920x1080">1920×1080 (16:9)</option>
+                </select>
+                <button type="button" id="ms-proj-overlay-btn" class="btn-xs">Projector Overlay [C]</button>
+                <button type="button" id="zones-done-btn" class="btn-xs btn-primary">Live Show</button>
+              </div>
+            </div>
+
+            <div class="ms-canvas-well">
+              <div id="ms-preview-stage" class="ms-preview-stage">
+                <canvas id="ms-preview-canvas"></canvas>
+                <svg id="ms-overlay-svg" class="ms-overlay-svg"></svg>
+                <div id="ms-handles-layer" class="ms-handles-layer"></div>
+              </div>
+            </div>
+
+            <div class="ms-workspace-footer">
+              <span id="ms-workspace-hint" class="meta-tag">Left Object › Sloped Fabric Mesh [MESH]</span>
+              <span id="ms-sync-badge" class="ms-sync-badge">LOCAL PREVIEW</span>
+            </div>
+          </section>
+
+          <!-- RIGHT PANEL: Properties Inspector -->
+          <aside class="ms-pane ms-right">
+            <div class="ms-pane-head">
+              <h2>Properties</h2>
+              <span id="ms-props-target-tag" class="meta-tag">Left Object</span>
+            </div>
+            <div id="ms-props-body" class="ms-props-scroll"></div>
+          </aside>
+        </div>
+
+        <!-- BOTTOM PANEL: Master Timeline -->
+        <section class="ms-timeline-dock">
+          <div class="ms-tl-topbar">
+            <div class="ms-tl-transport">
+              <button type="button" id="ms-tl-play-btn" class="btn-xs btn-primary active">Pause</button>
+              <button type="button" id="ms-tl-stop-btn" class="btn-xs">Stop</button>
+              <button type="button" id="ms-tl-loop-btn" class="btn-xs active">Loop: ON</button>
+              <span id="ms-tl-timecode" class="ms-tl-timecode">00:00.00 / 01:00.00</span>
+              <select id="ms-tl-rate" class="zone-select compact" style="width:68px;" title="Playback Rate">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1.0×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2.0×</option>
+              </select>
+              <label class="ms-inline-num">Dur <input id="ms-tl-duration" type="number" min="10" max="600" step="5" value="60" />s</label>
+            </div>
+            <div class="ms-tl-actions">
+              <button type="button" id="ms-tl-add-clip-btn" class="btn-xs">+ Clip</button>
+              <button type="button" id="ms-tl-add-trans-btn" class="btn-xs">+ Transition</button>
+              <button type="button" id="ms-tl-add-marker-btn" class="btn-xs">+ Sync Marker</button>
+              <button type="button" id="ms-tl-reset-btn" class="btn-xs">Reset</button>
+            </div>
+          </div>
+
+          <div id="ms-tl-editor-bar" class="ms-tl-editor-bar">
+            <span class="meta-tag">Select a clip or transition to edit</span>
+          </div>
+
+          <div class="ms-tl-grid">
+            <div class="ms-tl-ruler-wrap">
+              <div class="ms-tl-corner">MASTER CLOCK</div>
+              <div id="ms-tl-ruler" class="ms-tl-ruler"></div>
+            </div>
+            <div class="ms-tl-body">
+              <div id="ms-tl-tracks" class="ms-tl-tracks"></div>
+              <div class="ms-tl-playhead-rail">
+                <div id="ms-tl-playhead" class="ms-tl-playhead"></div>
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Right Studio Inspector Dock -->
-        <aside class="dock zone-inspector-dock">
-          <!-- Card 1: Surfaces Layer List (MadMapper Style) -->
-          <section class="panel zone-layers-panel">
-            <div class="panel-header">
-              <h2 class="panel-title">หน้าฉาก (Surfaces)</h2>
-              <div class="inline-row" style="gap:4px;">
-                <button id="zone-add-quad-btn" class="btn-xs" title="เพิ่มหน้าสี่เหลี่ยม 3D ใหม่">+ หน้าเดี่ยว</button>
-                <button id="zone-add-cube-btn" class="btn-xs btn-primary" title="สร้างกล่อง Isometric 3 ด้านชนสันอัตโนมัติ">+ กล่อง 3 ด้าน</button>
-              </div>
-            </div>
-            <div class="wing-shape-grid">
-              <div class="wing-shape-row">
-                <span class="wing-shape-label" style="color:#4ade80;">ปีกซ้าย</span>
-                <div id="zone-left-shape-row" class="segmented">
-                  <button class="active" data-wing-shape="flat">ปีกแบบเดิม</button>
-                  <button data-wing-shape="iso">ลูกบาศก์ Isometric</button>
-                </div>
-              </div>
-              <div class="wing-shape-row">
-                <span class="wing-shape-label" style="color:#fb7185;">ปีกขวา</span>
-                <div id="zone-right-shape-row" class="segmented">
-                  <button class="active" data-wing-shape="flat">ปีกแบบเดิม</button>
-                  <button data-wing-shape="iso">ลูกบาศก์ Isometric</button>
-                </div>
-              </div>
-            </div>
-            <div id="zone-iso-mode-row" class="segmented" style="display:none;">
-              <button class="active" data-iso-mode="unified" title="ซูมภาพ/สมองอันเดียวใหญ่คลุมต่อเนื่องทั้ง 3 ด้านไร้รอยต่อ">ภาพเดียวคลุม 3 ด้าน</button>
-              <button data-iso-mode="duplicate" title="แสดงภาพ/วิดีโอซ้ำเหมือนกันแยกทีละด้าน">ซ้ำทุกด้าน</button>
-            </div>
-            <button id="zone-group-move-btn" class="btn-xs active" style="display:none;" title="เปิด: ลากกลางกรอบด้านไหนก็ได้เพื่อย้ายทั้งกล่อง 3 ด้านพร้อมกัน (กด Alt ค้างเพื่อแยกย้ายทีละด้าน) · มุมทั้ง 8 ยังดึงปรับทรงแยกทีละด้านได้ปกติ">ย้ายทั้งบล็อก 3 ด้าน: เปิด (ลากกลางกรอบ)</button>
-            <div id="zone-surface-list" class="surface-list"></div>
-          </section>
-
-          <!-- Card 2: Selected Surface Inspector -->
-          <section class="panel grow zone-inspector-panel">
-            <div class="panel-header">
-              <h2 class="panel-title">ตั้งค่าหน้าฉาก</h2>
-              <span id="zone-active-tag" class="meta-tag">CENTER · 8PT</span>
-            </div>
-
-            <div class="inspector-scroll">
-              <!-- Section A: 3D Surface & Isometric Shading -->
-              <div class="inspector-group">
-                <div class="inspector-group-title">
-                  <span>1. รูปทรง &amp; มิติ 3D (Isometric)</span>
-                </div>
-
-                <div id="zone-source-row" class="inspector-inline-field hidden">
-                  <span>แหล่งภาพ</span>
-                  <select id="zone-source-select" class="zone-select compact">
-                    <option value="left">ปีกซ้าย (Left Wing)</option>
-                    <option value="right">ปีกขวา (Right Wing)</option>
-                    <option value="platform">แท่นยกพื้น (Platform)</option>
-                    <option value="center">ฉากหลังกลาง (Center)</option>
-                  </select>
-                </div>
-
-                <div class="segmented" style="margin-bottom:6px;">
-                  <button id="zone-warp-3d-btn" data-zone-warp="warp">บิดตามกรอบ 3D</button>
-                  <button id="zone-warp-upright-btn" data-zone-warp="upright">ตั้งตรงไม่เอียง</button>
-                </div>
-
-                <div class="toggle-grid" style="margin-bottom:6px;">
-                  <button id="zone-clip-toggle-btn" class="btn-xs active">ตัดขอบตามกรอบ: เปิด</button>
-                  <button id="zone-edge-glow-btn" class="btn-xs">ขอบเรืองแสง 3D: ปิด</button>
-                </div>
-
-                <div class="control-field">
-                  <div class="field-label">
-                    <span>แสงเงาหน้าฉาก (3D Shading)</span>
-                    <strong id="zone-brightness-val">100%</strong>
-                  </div>
-                  <input id="zone-brightness-slider" type="range" min="40" max="140" step="1" value="100" />
-                </div>
-              </div>
-
-              <!-- Section B: Per-Cue Video Position & Scale (Canva) -->
-              <div class="inspector-group">
-                <div class="inspector-group-title">
-                  <span>2. วิดีโอในกรอบ (Canva)</span>
-                  <strong id="zone-content-cue-tag" class="meta-tag">Q00 · CENTER</strong>
-                </div>
-
-                <div class="control-field" style="margin-bottom:4px;">
-                  <div class="field-label">
-                    <span>ขนาดภาพ (Scale)</span>
-                    <strong id="zone-scale-val">100%</strong>
-                  </div>
-                  <input id="zone-scale-slider" type="range" min="20" max="300" step="1" value="100" />
-                </div>
-
-                <div class="face-mini-grid two-col" style="margin-bottom:6px;">
-                  <label>เลื่อน X <span id="zone-x-val">0%</span><input id="zone-x-slider" type="range" min="-150" max="150" step="1" value="0" /></label>
-                  <label>เลื่อน Y <span id="zone-y-val">0%</span><input id="zone-y-slider" type="range" min="-150" max="150" step="1" value="0" /></label>
-                </div>
-
-                <div class="inline-row">
-                  <button id="zone-content-reset-btn" class="btn-xs" style="flex:1;">รีเซ็ตภาพคิวนี้</button>
-                  <button id="zone-content-all-btn" class="btn-xs" style="flex:1;">ใช้กับทุกคิว</button>
-                </div>
-              </div>
-
-              <!-- Section C: Mask Vertices -->
-              <div class="inspector-group">
-                <div class="inspector-group-title">
-                  <span>3. จุดดัดขอบ (Mask Vertices)</span>
-                </div>
-                <div class="inline-row">
-                  <button id="zone-mask-rect8-btn" class="btn-xs" style="flex:1.2;">สี่เหลี่ยม 8 จุด</button>
-                  <button id="zone-mask-add-btn" class="btn-xs">+ เพิ่มจุด</button>
-                  <button id="zone-mask-del-btn" class="btn-xs">- ลบจุด</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="inline-row inspector-footer">
-              <button id="zone-reset-active-btn" class="btn-sm" style="flex:1;">รีเซ็ตหน้านี้</button>
-              <button id="zone-reset-all-btn" class="btn-danger btn-sm">รีเซ็ตผังทั้งหมด</button>
-            </div>
-          </section>
-        </aside>
+        </section>
       </section>
 
       <!-- Coordinate & Camera Calibration Workspace -->
@@ -531,7 +479,12 @@
       </footer>
     </div>
 
-    <script src="js/config.js?v=83"></script>
-    <script src="js/operator.js?v=83"></script>
+    <script src="js/config.js?v=86"></script>
+    <script src="js/mapping/mapping-model.js?v=86"></script>
+    <script src="js/mapping/master-timeline.js?v=86"></script>
+    <script src="js/mapping/content-library.js?v=86"></script>
+    <script src="js/mapping/compositor.js?v=86"></script>
+    <script src="js/mapping/studio-ui.js?v=86"></script>
+    <script src="js/operator.js?v=86"></script>
   </body>
 </html>

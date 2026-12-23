@@ -107,6 +107,11 @@
   const faceXSlider = document.getElementById("face-x-slider");
   const faceYSlider = document.getElementById("face-y-slider");
   const faceScaleSlider = document.getElementById("face-scale-slider");
+  const q11TimeBadge = document.getElementById("q11-time-badge");
+  const q11ProgressSlider = document.getElementById("q11-progress-slider");
+  const q11ToggleBtn = document.getElementById("q11-toggle-btn");
+  const q11ResetBtn = document.getElementById("q11-reset-btn");
+  const q11DurationInput = document.getElementById("q11-duration-input");
 
   const ZONE_IDS = ["center", "left", "right", "platform"];
   const ZONE_COLORS = { center: "#38bdf8", left: "#22c55e", right: "#f43f5e", platform: "#f59e0b" };
@@ -1287,6 +1292,23 @@
   faceScaleSlider?.addEventListener("input", () => {
     send({ type: "SET_FACE_SPOT", patch: { scale: Number(faceScaleSlider.value) / 100 } });
   });
+
+  // Scene 11 (Q11: 30s 4-edge black encroachment) controls
+  q11ToggleBtn?.addEventListener("click", () => {
+    send({ type: "Q11_TOGGLE_PLAY" });
+  });
+  q11ResetBtn?.addEventListener("click", () => {
+    send({ type: "Q11_RESET" });
+  });
+  q11ProgressSlider?.addEventListener("input", () => {
+    const pct = Math.max(0, Math.min(100, Number(q11ProgressSlider.value) || 0));
+    send({ type: "Q11_SET_PROGRESS", value: pct / 100 });
+  });
+  q11DurationInput?.addEventListener("change", () => {
+    const dur = Math.max(10, Math.min(90, Math.round(Number(q11DurationInput.value) || 30)));
+    q11DurationInput.value = String(dur);
+    send({ type: "Q11_SET_DURATION", value: dur });
+  });
   document.getElementById("cal-done-btn").addEventListener("click", () => {
     persistCameraQuadLocally();
     send({ type: "SET_CAMERA_QUAD", quad: calQuad });
@@ -1707,6 +1729,32 @@
       }
     }
 
+    if (Array.isArray(tracking.poseSkeletons)) {
+      ctx.save();
+      for (const sk of tracking.poseSkeletons) {
+        if (!sk || !Array.isArray(sk.pts)) continue;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
+        ctx.lineWidth = Math.max(2, w * 0.005);
+        for (const [a, b] of sk.bones || []) {
+          const pA = sk.pts[a];
+          const pB = sk.pts[b];
+          if (!pA || !pB) continue;
+          ctx.beginPath();
+          ctx.moveTo(pA[0] * w, pA[1] * h);
+          ctx.lineTo(pB[0] * w, pB[1] * h);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#38bdf8";
+        for (const pt of sk.pts) {
+          if (!pt) continue;
+          ctx.beginPath();
+          ctx.arc(pt[0] * w, pt[1] * h, Math.max(2.6, w * 0.006), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const a of actors || []) {
       const px = (a.camX !== undefined ? a.camX : a.x / CFG.stage.width) * w;
       const py = (a.camY !== undefined ? a.camY : a.y / CFG.stage.height) * h;
@@ -1748,7 +1796,12 @@
     if (msg.type === "TRACK_SYNC" && msg.payload) {
       const tp = msg.payload;
       if (rtcConnected && lastTrackingMeta) {
-        const merged = { ...lastTrackingMeta, handDots: tp.handDots, inferMs: tp.inferMs };
+        const merged = {
+          ...lastTrackingMeta,
+          handDots: tp.handDots,
+          poseSkeletons: tp.poseSkeletons,
+          inferMs: tp.inferMs
+        };
         if (activeTab === "cal") {
           drawTrackingOverlayOnCanvas(calOverlayCanvas, calOverlayCtx, merged, tp.actors, false);
         } else {
@@ -1843,6 +1896,33 @@
       if (typeof s.fx.cutStrobeRateHz === "number" && document.activeElement !== cutRateSlider) {
         cutRateSlider.value = String(s.fx.cutStrobeRateHz);
         cutRateVal.textContent = `${s.fx.cutStrobeRateHz.toFixed(1)} Hz`;
+      }
+    }
+
+    if (s.q11) {
+      const dur = Math.max(1, Number(s.q11.durationSec) || 30);
+      const elapsed = Math.max(0, Math.min(dur, Number(s.q11.elapsedSec) || 0));
+      const pct = Math.round(Math.max(0, Math.min(1, Number(s.q11.progress) || 0)) * 100);
+      if (q11TimeBadge) {
+        q11TimeBadge.textContent = s.q11.completed
+          ? `${formatSec(dur)} / ${formatSec(dur)} · ดำสนิท`
+          : `${formatSec(elapsed)} / ${formatSec(dur)} · ${pct}%`;
+      }
+      if (q11ProgressSlider && document.activeElement !== q11ProgressSlider) {
+        q11ProgressSlider.value = String(pct);
+      }
+      if (q11DurationInput && document.activeElement !== q11DurationInput) {
+        q11DurationInput.value = String(Math.round(dur));
+      }
+      if (q11ToggleBtn) {
+        q11ToggleBtn.classList.toggle("active", Boolean(s.q11.running));
+        q11ToggleBtn.textContent = s.q11.completed
+          ? "เล่น Q11 ซ้ำ"
+          : s.q11.running
+          ? "พัก Q11"
+          : elapsed > 0.05
+          ? "เดินต่อ Q11"
+          : "เริ่ม Q11";
       }
     }
 
@@ -1941,8 +2021,8 @@
       }
 
       const modeName = MODE_LABELS[s.tracking.mode] || "";
-      const perfTag = s.tracking.inferMs ? ` · ${s.tracking.inferMs}ms` : "";
-      camStatusHint.textContent = `สด · ${modeName}${perfTag}`;
+      const aiState = s.tracking.modelLoading ? " · กำลังโหลด AI..." : s.tracking.inferMs ? ` · ${s.tracking.inferMs}ms` : "";
+      camStatusHint.textContent = `สด · ${modeName}${aiState}`;
     } else if (s.tracking?.cameraError) {
       cameraFeedVideo.style.display = "none";
       cameraPlaceholder.style.display = "block";
@@ -2017,6 +2097,32 @@
   function renderActorDots(actors) {
     monitorActorsEl.innerHTML = "";
     calMappedGrid.innerHTML = "";
+    if (Array.isArray(tracking.poseSkeletons)) {
+      ctx.save();
+      for (const sk of tracking.poseSkeletons) {
+        if (!sk || !Array.isArray(sk.pts)) continue;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
+        ctx.lineWidth = Math.max(2, w * 0.005);
+        for (const [a, b] of sk.bones || []) {
+          const pA = sk.pts[a];
+          const pB = sk.pts[b];
+          if (!pA || !pB) continue;
+          ctx.beginPath();
+          ctx.moveTo(pA[0] * w, pA[1] * h);
+          ctx.lineTo(pB[0] * w, pB[1] * h);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#38bdf8";
+        for (const pt of sk.pts) {
+          if (!pt) continue;
+          ctx.beginPath();
+          ctx.arc(pt[0] * w, pt[1] * h, Math.max(2.6, w * 0.006), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const a of actors || []) {
       const pxPct = (a.x / CFG.stage.width) * 100;
       const pyPct = (a.y / CFG.stage.height) * 100;

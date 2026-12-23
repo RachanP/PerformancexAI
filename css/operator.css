@@ -882,6 +882,44 @@ select:focus {
   color: var(--text-secondary);
 }
 
+.q11-mini-panel {
+  margin-top: 4px;
+  padding: 7px 8px;
+  gap: 5px;
+}
+
+.q11-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.q11-btn-row .btn-xs {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.q11-dur-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+#q11-duration-input {
+  width: 44px;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-align: center;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+
 .zone-editor-box {
   background: radial-gradient(circle at 50% 45%, #0e1624 0%, #05080f 100%);
   border: 1px solid rgba(56, 189, 248, 0.35);

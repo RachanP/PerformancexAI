@@ -4,7 +4,7 @@
  */
 window.SV_CONFIG = {
   projectTitle: "Silenced Voices",
-  version: "v80",
+  version: "v86",
 
   stage: {
     // Logical drawing resolution of Center Backdrop surface
@@ -510,13 +510,21 @@ window.SV_CONFIG = {
       code: "Q11",
       hotkey: "=",
       name: "S11 · ช่วยพ่อ · คลื่นน้ำกดดัน",
-      subtitle: "คลื่นน้ำมืดและเส้นภวังค์กระเพื่อมตามการเคลื่อนไหว (รองรับ AI จับตัว)",
+      subtitle: "ปิดปีกฉายฉากหลังตรง · หมึกดำย้อนคลิป + เส้นคลื่นบีบตามตำแหน่งนักแสดงใน 30 วิ",
       kind: "procedural",
-      mediaSrc: null,
-      platformMediaSrc: "assets/platform_water_caustics.mp4",
-      wingsActive: true,
+      mediaSrc: "assets/q11_water_loop.mp4",
+      inkMaskSrc: "assets/q11_ink_mask.mp4",
+      platformMediaSrc: "assets/q11_water_loop.mp4",
+      platformMediaOpacity: 0.94,
+      loop: true,
+      autoPlay: true,
+      muteMedia: true,
+      wingsActive: false,
       sceneVisual: "trance_waves",
-      trackingMode: "off",
+      durationSec: 30,
+      encroachEdges: "all",
+      interactionMode: "chase",
+      trackingMode: "bodypose",
       defaultTransition: "fade",
       accentColor: "#0ea5e9"
     },

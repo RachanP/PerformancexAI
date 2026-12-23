@@ -60,6 +60,35 @@
     faceSpot: { x: 0.5, y: 0.48, scale: 1.0, vignette: 0.35, showGuide: true } // Q07 Static Face Mapping hotspot
   };
 
+  // Scene 11 (Q11: trance_waves) authoritative wall-clock 30s encroachment timer
+  const q11CfgCue = CUES.find((c) => c.sceneVisual === "trance_waves");
+  const q11State = {
+    elapsedSec: 0,
+    durationSec: Math.max(10, Math.min(90, Number(q11CfgCue?.durationSec) || 30)),
+    running: false,
+    completed: false,
+    lastWallMs: null
+  };
+
+  function getQ11Payload() {
+    const dur = Math.max(1, Number(q11State.durationSec) || 30);
+    return {
+      elapsedSec: Math.max(0, Math.min(dur, q11State.elapsedSec)),
+      durationSec: dur,
+      progress: Math.max(0, Math.min(1, q11State.elapsedSec / dur)),
+      running: Boolean(q11State.running),
+      completed: Boolean(q11State.completed)
+    };
+  }
+
+  function resetQ11Timer(autoRun = false) {
+    q11State.elapsedSec = 0;
+    q11State.completed = false;
+    q11State.running = Boolean(autoRun);
+    q11State.lastWallMs = q11State.running ? performance.now() : null;
+    window.SV_Q11_TRANCE?.reset?.();
+  }
+
   // Preloaded Q00 Pre-Show background music (loops continuously, smooth fade-out when transitioning out)
   const preshowBgmSrc =
     CUES.find((c) => c.bgmAudioSrc)?.bgmAudioSrc ||
@@ -188,8 +217,8 @@
         el.src = `${cue.mediaSrc}?v=${STAGE_VERSION}`;
         el.preload = "auto";
         el.loop = Boolean(cue.loop);
-        // Pre-Show loop uses separate BGM; news/show videos play unmuted when Intro/SFX audio is enabled
-        el.muted = cue.kind === "preshow_loop" ? true : !fx.countdownBeepEnabled || videoMuted;
+        // Pre-Show / ambient visual loops (muteMedia) stay muted so autoplay never blocks
+        el.muted = cue.kind === "preshow_loop" || cue.muteMedia ? true : !fx.countdownBeepEnabled || videoMuted;
         el.playsInline = true;
         el.className = "media-slot";
         el.addEventListener("loadedmetadata", () => broadcastState());
@@ -428,6 +457,17 @@
     const reactiveFilter = "";
     const reactiveRate = tensionReactive ? Number((0.9 + fx.sceneTension * 0.9).toFixed(2)) : 1.0;
 
+    // Hide empty wing containers when cue has wings OFF (e.g. Q11/Q07) so black wing boxes
+    // never notch the lower corners of the Center backdrop (still visible during Test Grid / Mapping)
+    const showLeftWing = Boolean(
+      fx.showTestGrid || keystone?.active || activeCue?.wingsActive || activeCue?.leftMediaSrc
+    );
+    const showRightWing = Boolean(
+      fx.showTestGrid || keystone?.active || activeCue?.wingsActive || activeCue?.rightMediaSrc
+    );
+    if (wingLeftContainerEl) wingLeftContainerEl.style.opacity = showLeftWing ? "1" : "0";
+    if (wingRightContainerEl) wingRightContainerEl.style.opacity = showRightWing ? "1" : "0";
+
     // Left Wing video pool
     for (const [src, entry] of wingLeftMediaBySrc.entries()) {
       const show = Boolean(activeCue?.leftMediaSrc === src && dimVis > 0.01 && !fx.showTestGrid);
@@ -574,10 +614,20 @@
   }
 
   function applyCueImmediate(targetCue, sameMedia, opts = {}) {
+    const prevCue = getCueById(activeCueId);
+    const wasQ11 = prevCue?.sceneVisual === "trance_waves";
+    const isQ11 = targetCue.sceneVisual === "trance_waves";
     activeCueId = targetCue.id;
     isBlackout = false;
     fx.manualCutHold = false;
     fx.cutStrobeActive = targetCue.kind === "video_cut";
+    if (isQ11 && !wasQ11) {
+      q11State.durationSec = Math.max(10, Math.min(90, Number(targetCue.durationSec) || q11State.durationSec || 30));
+      resetQ11Timer(true);
+    } else if (!isQ11 && wasQ11) {
+      q11State.running = false;
+      q11State.lastWallMs = null;
+    }
     applyCueTracking(targetCue);
 
     if (targetCue.kind === "blackout_cut" || targetCue.kind === "blank") {
@@ -605,7 +655,7 @@
             entry.el.style.transform = "scale(1)";
             entry.el.style.filter = "";
           }
-          entry.el.muted = targetCue.kind === "preshow_loop" ? true : !fx.countdownBeepEnabled || videoMuted;
+          entry.el.muted = targetCue.kind === "preshow_loop" || targetCue.muteMedia ? true : !fx.countdownBeepEnabled || videoMuted;
           entry.el.play().catch(() => {
             entry.el.muted = true;
             entry.el.play().catch(() => {});
@@ -858,6 +908,7 @@
       type: "TRACK_SYNC",
       payload: {
         handDots: tracker.getNormalizedHandDots(),
+        poseSkeletons: tracker.getNormalizedPoseSkeletons ? tracker.getNormalizedPoseSkeletons() : [],
         inferMs: tracker.lastInferMs,
         actors: tracker.actors.map((a) => ({
           x: Math.round(a.x),
@@ -934,6 +985,7 @@
         calibrationActive: keystone ? keystone.active : false,
         zoneState: keystone && typeof keystone.exportState === "function" ? keystone.exportState() : null,
         fx: { ...fx, faceSpot: { ...fx.faceSpot } },
+        q11: getQ11Payload(),
         video: getVideoStatePayload(),
         tracking: tracker ? tracker.getStatusSummary() : null,
         actors: tracker
@@ -991,8 +1043,8 @@
           }
           for (const [src, entry] of mediaBySrc.entries()) {
             if (entry.type === "video") {
-              const isPreshow = CUES.some((c) => c.mediaSrc === src && c.kind === "preshow_loop");
-              entry.el.muted = isPreshow ? true : !fx.countdownBeepEnabled;
+              const isAlwaysMuted = CUES.some((c) => c.mediaSrc === src && (c.kind === "preshow_loop" || c.muteMedia));
+              entry.el.muted = isAlwaysMuted ? true : !fx.countdownBeepEnabled;
             }
           }
           pushLog("AUDIO", fx.countdownBeepEnabled ? "เปิดเสียง Intro + เอฟเฟกต์ข่าว" : "ปิดเสียง Intro + ข่าว");
@@ -1193,6 +1245,46 @@
             broadcastState();
           }
           break;
+        case "Q11_TOGGLE_PLAY": {
+          if (q11State.completed) {
+            resetQ11Timer(true);
+            pushLog("Q11", "เริ่มคลื่นดำกินขอบใหม่ 00:00");
+          } else {
+            q11State.running = typeof msg.value === "boolean" ? msg.value : !q11State.running;
+            q11State.lastWallMs = q11State.running ? performance.now() : null;
+            pushLog("Q11", q11State.running ? "เดินเวลาคลื่นดำต่อ" : "พักเวลาคลื่นดำชั่วคราว");
+          }
+          broadcastState();
+          break;
+        }
+        case "Q11_RESET": {
+          const onQ11 = getCueById(activeCueId)?.sceneVisual === "trance_waves";
+          resetQ11Timer(onQ11);
+          pushLog("Q11", "รีเซ็ตเวลาฉาก 11 เป็น 00:00");
+          broadcastState();
+          break;
+        }
+        case "Q11_SET_PROGRESS": {
+          const p = Math.max(0, Math.min(1, Number(msg.value) || 0));
+          q11State.elapsedSec = p * q11State.durationSec;
+          q11State.completed = p >= 1;
+          if (q11State.completed) q11State.running = false;
+          q11State.lastWallMs = null;
+          broadcastState();
+          break;
+        }
+        case "Q11_SET_DURATION": {
+          const prevRatio = q11State.elapsedSec / Math.max(1, q11State.durationSec);
+          const nextDur = Math.max(10, Math.min(90, Math.round(Number(msg.value) || 30)));
+          q11State.durationSec = nextDur;
+          q11State.elapsedSec = prevRatio * nextDur;
+          q11State.completed = q11State.elapsedSec >= nextDur;
+          if (q11State.completed) q11State.running = false;
+          q11State.lastWallMs = null;
+          pushLog("Q11", `ตั้งระยะเวลาฉาก 11 เป็น ${nextDur} วินาที`);
+          broadcastState();
+          break;
+        }
         case "REQUEST_SYNC":
           broadcastState();
           startWebRtcStreamToOperator(false, msg.opSessionId || null);
@@ -1809,24 +1901,58 @@
         }
       }
 
+      // Advance Scene 11 wall-clock timer (holds pure black at 100% until operator fires Q12)
+      const nowWallMs = performance.now();
+      if (cue?.sceneVisual === "trance_waves" && q11State.running && !q11State.completed && !isBlackout) {
+        if (q11State.lastWallMs !== null) {
+          const wallDt = Math.min(0.25, Math.max(0, (nowWallMs - q11State.lastWallMs) / 1000));
+          q11State.elapsedSec = Math.min(q11State.durationSec, q11State.elapsedSec + wallDt);
+          if (q11State.elapsedSec >= q11State.durationSec) {
+            q11State.elapsedSec = q11State.durationSec;
+            q11State.completed = true;
+            q11State.running = false;
+            pushLog("Q11", `ครบ ${q11State.durationSec} วินาที · จอดำสนิท 100% (รอคิว Q12)`);
+            broadcastState();
+          }
+        }
+        q11State.lastWallMs = nowWallMs;
+      } else {
+        q11State.lastWallMs = null;
+      }
+
       // Procedural Center Backdrop Visuals (Q02 ERROR overlay + Q04..Q12 Pearly's 12-scene engine)
       const stageRenderState = {
         timeSec,
         tension: fx.sceneTension,
         waterSafe: fx.waterSafe,
         faceSpot: fx.faceSpot,
+        q11: getQ11Payload(),
         visibility: masterVisibility * (1 - dipCurtainAlpha),
         trackerVideo: tracker?.video?.elt || null,
         actors: tracker
           ? tracker.actors.map((a) => ({
               x: a.x / STAGE_W,
               y: a.y / STAGE_H,
+              vx: (a.vx || 0) / STAGE_W,
+              vy: (a.vy || 0) / STAGE_H,
+              radius: (a.radius || 120) / STAGE_W,
               speed: Math.min(1, Math.hypot(a.vx || 0, a.vy || 0) / 16)
             }))
           : []
       };
 
       if (window.SV_STAGE_ZONES) {
+        const useQ11Multiply = Boolean(
+          cue?.sceneVisual === "trance_waves" &&
+          cue?.inkMaskSrc &&
+          !fx.showTestGrid &&
+          !keystone?.active
+        );
+        p.canvas?.classList.toggle("q11-multiply-canvas", useQ11Multiply);
+        wingLeftCanvas?.classList.toggle("q11-multiply-canvas", useQ11Multiply);
+        wingRightCanvas?.classList.toggle("q11-multiply-canvas", useQ11Multiply);
+        platformCanvas?.classList.toggle("q11-multiply-canvas", useQ11Multiply);
+
         if (fx.showTestGrid) {
           window.SV_STAGE_ZONES.drawTestGrid(ctx, STAGE_W, STAGE_H, "center", "#38bdf8", "CENTER BACKDROP");
         } else if (cue?.sceneVisual) {

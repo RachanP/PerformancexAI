@@ -705,8 +705,13 @@
       return;
     }
 
-    // Q11: Trance / Water Horizon Waves (BodyPose/Motion reactive)
+    // Q11: Trance / Water Horizon Waves (4-edge black encroachment + Mode B actor chase over 30s)
     if (kind === "trance_waves") {
+      if (global.SV_Q11_TRANCE?.drawCenter) {
+        global.SV_Q11_TRANCE.drawCenter(ctx, w, h, cue, state);
+        ctx.restore();
+        return;
+      }
       ctx.fillStyle = "#02060d";
       ctx.fillRect(0, 0, w, h);
 
@@ -812,8 +817,11 @@
 
     ctx.save();
     ctx.globalAlpha = visibility;
-    ctx.fillStyle = "#030710";
-    ctx.fillRect(0, 0, w, h);
+    // Q11 overlays transparent black waves over live wing water video; skip opaque dark base fill
+    if (kind !== "trance_waves") {
+      ctx.fillStyle = "#030710";
+      ctx.fillRect(0, 0, w, h);
+    }
 
     if (kind === "error_storm") {
       const flash = Math.sin(timeSec * 15 + (side === "left" ? 0 : 1.5)) > 0.1;
@@ -996,6 +1004,11 @@
     }
 
     if (kind === "trance_waves") {
+      if (global.SV_Q11_TRANCE?.drawWing) {
+        global.SV_Q11_TRANCE.drawWing(ctx, w, h, side, cue, state);
+        ctx.restore();
+        return;
+      }
       for (let i = 0; i < 6; i++) {
         const y0 = h * 0.45 + i * 36;
         ctx.strokeStyle = `rgba(56, 189, 248, ${0.22 + i * 0.08})`;
@@ -1100,7 +1113,8 @@
     if (!cue || visibility <= 0.01) return;
 
     // Q02 uses real Pixabay glitch video behind platform canvas -> leave transparent!
-    if (cue.platformMediaSrc) return;
+    // Q11 intentionally overlays creeping black wave masks over platform_water_caustics.mp4.
+    if (cue.platformMediaSrc && cue.sceneVisual !== "trance_waves") return;
 
     // Q03 (Blackout cut) & Q07 (Face mapping) -> pure black, zero light spill
     if (cue.kind === "blackout_cut" || cue.sceneVisual === "face_mapping") {
@@ -1162,6 +1176,11 @@
     }
 
     if (kind === "trance_waves") {
+      if (global.SV_Q11_TRANCE?.drawPlatformOverlay) {
+        global.SV_Q11_TRANCE.drawPlatformOverlay(ctx, w, h, cue, state);
+        ctx.restore();
+        return;
+      }
       drawWaterVeins(ctx, w, h, timeSec * 0.7, [56, 189, 248], 0.95);
       ctx.restore();
       return;

@@ -204,6 +204,10 @@ body {
   background-color: transparent;
 }
 
+.q11-multiply-canvas {
+  mix-blend-mode: multiply;
+}
+
 /* AI Media Backdrop Layer (Images / GIFs / Looping MP4 Videos) */
 #media-backdrop-layer {
   position: absolute;

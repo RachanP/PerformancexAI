@@ -50,10 +50,10 @@
       this.previewCanvas.height = 225;
       this.previewCtx = this.previewCanvas.getContext("2d");
 
-      // Ultra-fast 256x144 offscreen canvas for real-time MediaPipe GPU / ml5 AI inference
+      // Fast 320x180 offscreen canvas for real-time MediaPipe GPU / ml5 BodyPose skeleton inference
       this.aiCanvas = document.createElement("canvas");
-      this.aiCanvas.width = 256;
-      this.aiCanvas.height = 144;
+      this.aiCanvas.width = 320;
+      this.aiCanvas.height = 180;
       this.aiCtx = this.aiCanvas.getContext("2d");
       this.lastInferMs = 0;
       this.handEngine = "";
@@ -552,13 +552,15 @@
               done();
             });
             if (ret && typeof ret.catch === "function") {
-              ret.catch(() => {
+              ret.catch((err) => {
                 clearTimeout(watchdog);
+                if (err) console.warn("[StageTracker] model.detect error:", err);
                 done();
               });
             }
-          } catch (_) {
+          } catch (err) {
             clearTimeout(watchdog);
+            if (err) console.warn("[StageTracker] model.detect throw:", err);
             done();
           }
         };
@@ -655,10 +657,12 @@
 
       this.modelLoading = true;
       try {
+        // ml5 v1 MoveNet SINGLEPOSE_LIGHTNING (upgraded successor to PoseNet):
+        // 2x faster and far more accurate for 1-actor full-body or upper-body skeleton tracking
         this.bodyPose = ml5.bodyPose(
           "MoveNet",
           {
-            modelType: "MULTIPOSE_LIGHTNING",
+            modelType: "SINGLEPOSE_LIGHTNING",
             enableSmoothing: true
           },
           () => {
@@ -670,6 +674,7 @@
           }
         );
       } catch (err) {
+        console.warn("[StageTracker] MoveNet init error:", err);
         this.modelLoading = false;
         this.cameraError = "MoveNet load error — motion fallback active";
         this.mode = "motion";
@@ -821,20 +826,23 @@
           if (kp && kp.name) byName[kp.name] = kp;
         }
 
-        // Prefer floor contact (ankles), fallback to hips, then average of visible keypoints
-        const ankles = [byName.left_ankle, byName.right_ankle].filter(
-          (k) => k && k.confidence >= minConf
-        );
-        const hips = [byName.left_hip, byName.right_hip].filter(
+        // Prefer torso center (shoulders + hips) so both upper-body webcam & full-body stage track cleanly
+        const torso = [
+          byName.left_shoulder,
+          byName.right_shoulder,
+          byName.left_hip,
+          byName.right_hip
+        ].filter((k) => k && k.confidence >= minConf);
+        const upper = [byName.nose, byName.left_shoulder, byName.right_shoulder].filter(
           (k) => k && k.confidence >= minConf
         );
         const validAll = pose.keypoints.filter((k) => k && k.confidence >= minConf);
-        if (validAll.length < 3) continue;
+        if (validAll.length < 2) continue;
 
         let anchorX = 0;
         let anchorY = 0;
         let avgConf = 0;
-        const sourceList = ankles.length > 0 ? ankles : hips.length > 0 ? hips : validAll;
+        const sourceList = torso.length >= 2 ? torso : upper.length > 0 ? upper : validAll;
 
         for (const k of sourceList) {
           anchorX += k.x;
@@ -845,20 +853,28 @@
         anchorY /= sourceList.length;
         avgConf /= sourceList.length;
 
-        // Estimate spread radius from keypoints
+        // Estimate body spread radius from visible keypoints
         let minX = Infinity;
         let maxX = -Infinity;
         for (const k of validAll) {
           if (k.x < minX) minX = k.x;
           if (k.x > maxX) maxX = k.x;
         }
-        const spreadNorm = Math.max(0.06, Math.min(0.28, (maxX - minX) / vw));
+        const spreadNorm = Math.max(0.07, Math.min(0.32, (maxX - minX) / vw));
 
         const stagePt = this.mapVideoToStage(anchorX, anchorY, vw, vh);
         if (!stagePt) continue;
+
+        let camX = anchorX / Math.max(1, vw);
+        let camY = anchorY / Math.max(1, vh);
+        if (this.flipX) camX = 1 - camX;
+        if (this.flipY) camY = 1 - camY;
+
         targets.push({
           x: stagePt.x,
           y: stagePt.y,
+          camX,
+          camY,
           radius: spreadNorm * this.stageW * 0.85,
           confidence: avgConf,
           source: "bodypose"
@@ -1160,25 +1176,8 @@
         }
       }
 
-      // Only allow mouse-assist when camera is offline or model is still loading (prevents ghost green dot during live camera tracking)
-      const cameraTrackingReady =
-        this.videoReady &&
-        (this.mode !== "handpose" || this.handModelReady) &&
-        (this.mode !== "bodypose" || this.modelReady);
-      if (targets.length === 0 && this.mode !== "mouse" && !cameraTrackingReady) {
-        const recentlyMoved = performance.now() - this.lastPointerMoveMs < 3500;
-        if (recentlyMoved && this.mouseStagePos.active) {
-          targets = [
-            {
-              x: this.mouseStagePos.x,
-              y: this.mouseStagePos.y,
-              radius: 120,
-              confidence: 0.9,
-              source: "mouse-assist"
-            }
-          ];
-        }
-      }
+      // Keep camera modes strictly camera-driven (never silently hijack with mouse-assist).
+      // Mouse movement only controls actors when mode === "mouse" is explicitly selected.
 
       // Near-instant real-time response for Hand FX (0.85) vs steady smoothing for robots (0.22)
       const alpha = this.mode === "handpose" ? 0.85 : this.mode === "robot" ? 0.22 : this.cfg.smoothing;
@@ -1347,6 +1346,33 @@
         }
       }
 
+      // Draw MoveNet 17-point body skeleton (bones + joints) in debug preview
+      if (this.mode === "bodypose" && this.rawPoses.length > 0) {
+        const skels = this.getNormalizedPoseSkeletons();
+        ctx.save();
+        for (const sk of skels) {
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+          ctx.lineWidth = Math.max(1.8, w * 0.0045);
+          for (const [a, b] of sk.bones) {
+            const pA = sk.pts[a];
+            const pB = sk.pts[b];
+            if (!pA || !pB) continue;
+            ctx.beginPath();
+            ctx.moveTo(pA[0] * w, pA[1] * h);
+            ctx.lineTo(pB[0] * w, pB[1] * h);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#38bdf8";
+          for (const pt of sk.pts) {
+            if (!pt) continue;
+            ctx.beginPath();
+            ctx.arc(pt[0] * w, pt[1] * h, Math.max(2.6, w * 0.006), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
       // Draw active tracked actors at their actual CAMERA preview position
       for (const a of this.actors) {
         const px = (a.camX !== undefined ? a.camX : a.x / this.stageW) * w;
@@ -1397,6 +1423,35 @@
       return out;
     }
 
+    getNormalizedPoseSkeletons() {
+      if (this.mode !== "bodypose" || !this.rawPoses.length) return [];
+      const vw = Math.max(1, this.aiCanvas.width);
+      const vh = Math.max(1, this.aiCanvas.height);
+      const minConf = this.cfg.minConfidence;
+      // Standard MoveNet / COCO 17-keypoint bone pairs
+      const BONES = [
+        [0, 1], [0, 2], [1, 3], [2, 4],
+        [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+        [5, 11], [6, 12], [11, 12],
+        [11, 13], [13, 15], [12, 14], [14, 16]
+      ];
+      const out = [];
+      for (const pose of this.rawPoses) {
+        const kps = pose?.keypoints;
+        if (!Array.isArray(kps) || kps.length === 0) continue;
+        const pts = kps.map((kp) => {
+          if (!kp || (kp.confidence ?? 0) < minConf) return null;
+          let nx = kp.x / vw;
+          let ny = kp.y / vh;
+          if (this.flipX) nx = 1 - nx;
+          if (this.flipY) ny = 1 - ny;
+          return [Number(nx.toFixed(3)), Number(ny.toFixed(3))];
+        });
+        out.push({ pts, bones: BONES });
+      }
+      return out;
+    }
+
     getStatusSummary() {
       const handGesture = this.actors.find((a) => a.gesture)?.gesture || null;
       return {
@@ -1406,6 +1461,7 @@
         modelLoading: this.mode === "handpose" ? this.handModelLoading : this.modelLoading,
         handGesture,
         handDots: this.getNormalizedHandDots(),
+        poseSkeletons: this.getNormalizedPoseSkeletons(),
         inferMs: this.lastInferMs,
         handEngine: this.handEngine,
         videoRes: this.video?.elt?.videoWidth

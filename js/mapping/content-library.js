@@ -748,22 +748,44 @@
     ctx.fillText("UV MESH ALIGNMENT", w * 0.5, h * 0.5 + 12);
   }
 
-  function drawCoverMedia(ctx, srcEl, dw, dh) {
+  function drawFittedMedia(ctx, srcEl, dw, dh, fitMode = "contain") {
     const sw = srcEl.videoWidth || srcEl.naturalWidth || srcEl.width || 0;
     const sh = srcEl.videoHeight || srcEl.naturalHeight || srcEl.height || 0;
     if (!sw || !sh) return false;
+    if (fitMode === "stretch") {
+      ctx.drawImage(srcEl, 0, 0, sw, sh, 0, 0, dw, dh);
+      return true;
+    }
     const sr = sw / sh;
     const dr = dw / dh;
-    let sx = 0, sy = 0, cw = sw, ch = sh;
-    if (sr > dr) {
-      cw = sh * dr;
-      sx = (sw - cw) * 0.5;
-    } else {
-      ch = sw / dr;
-      sy = (sh - ch) * 0.5;
+    if (fitMode === "cover") {
+      let sx = 0, sy = 0, cw = sw, ch = sh;
+      if (sr > dr) {
+        cw = sh * dr;
+        sx = (sw - cw) * 0.5;
+      } else {
+        ch = sw / dr;
+        sy = (sh - ch) * 0.5;
+      }
+      ctx.drawImage(srcEl, sx, sy, cw, ch, 0, 0, dw, dh);
+      return true;
     }
-    ctx.drawImage(srcEl, sx, sy, cw, ch, 0, 0, dw, dh);
+    // Default: 'contain' — preserves full asset with zero cropping inside the surface
+    let rw = dw;
+    let rh = dh;
+    if (sr > dr) {
+      rh = dw / sr;
+    } else {
+      rw = dh * sr;
+    }
+    const dx = (dw - rw) * 0.5;
+    const dy = (dh - rh) * 0.5;
+    ctx.drawImage(srcEl, 0, 0, sw, sh, dx, dy, rw, rh);
     return true;
+  }
+
+  function drawCoverMedia(ctx, srcEl, dw, dh) {
+    return drawFittedMedia(ctx, srcEl, dw, dh, "cover");
   }
 
   /**
@@ -918,13 +940,14 @@
       if (contentId.startsWith("media:")) {
         const src = contentId.slice(6);
         const entry = this.getMedia(src);
+        const fitMode = opts.fitMode || "contain";
         if (entry.type === "video") {
           this.syncVideoToClock(entry, sampleTime, Boolean(opts.playing), opts.clipRate ?? opts.playbackRate ?? 1, opts.clipLoop !== false);
           if (entry.el.readyState >= 2) {
-            try { drawCoverMedia(ctx, entry.el, w, h); } catch (_) {}
+            try { drawFittedMedia(ctx, entry.el, w, h, fitMode); } catch (_) {}
           }
         } else if (entry.el.complete && entry.el.naturalWidth > 0) {
-          try { drawCoverMedia(ctx, entry.el, w, h); } catch (_) {}
+          try { drawFittedMedia(ctx, entry.el, w, h, fitMode); } catch (_) {}
         }
         ctx.restore();
         return;
@@ -1005,6 +1028,7 @@
     drawTranceWaves,
     drawNewsGlitch,
     drawAlignmentTestGrid,
+    drawFittedMedia,
     drawCoverMedia
   };
 })(window);

@@ -114,8 +114,13 @@
         surface.mask[idx].y = M().clamp(surface.mask[idx].y + dy, -0.4, 1.4);
       } else if (tool === "mesh" && surface.geometryType === "mesh" && surface.mesh?.vertices?.length) {
         const idx = this.selectedPtIdx % surface.mesh.vertices.length;
-        surface.mesh.vertices[idx].x = M().clamp(surface.mesh.vertices[idx].x + dx, -0.4, 1.4);
-        surface.mesh.vertices[idx].y = M().clamp(surface.mesh.vertices[idx].y + dy, -0.4, 1.4);
+        if (state.ui.softMesh !== false) {
+          M().moveMeshVertexProportional(surface.mesh, idx, dx, dy);
+        } else {
+          surface.mesh.vertices[idx].x = M().clamp(surface.mesh.vertices[idx].x + dx, -0.4, 1.4);
+          surface.mesh.vertices[idx].y = M().clamp(surface.mesh.vertices[idx].y + dy, -0.4, 1.4);
+        }
+        surface.corners = M().getMeshOuterCorners(surface.mesh);
         if (surface.maskAutoSync !== false) {
           surface.mask = M().buildContourMaskFromMesh(surface.mesh, 0);
         }
@@ -124,7 +129,7 @@
         surface.corners[idx].x = M().clamp(surface.corners[idx].x + dx, -0.4, 1.4);
         surface.corners[idx].y = M().clamp(surface.corners[idx].y + dy, -0.4, 1.4);
         if (surface.geometryType === "mesh") {
-          surface.mesh = M().buildMeshFromCorners(surface.corners, surface.mesh.cols, surface.mesh.rows);
+          surface.mesh = M().deformMeshFromCorners(surface.mesh, surface.corners);
         }
         if (surface.maskAutoSync !== false) {
           surface.mask = surface.geometryType === "mesh"
@@ -167,10 +172,15 @@
           : M().findSnapPoint(state, group.id, surface.id, n.x, n.y, 0.014, aspect);
         this.lastSnapPt = snapped.snapped ? { x: snapped.x, y: snapped.y } : null;
         const base = eff.unmapPt({ x: snapped.x, y: snapped.y });
-        surface.mesh.vertices[this.dragging.idx] = {
-          x: M().clamp(base.x, -0.4, 1.4),
-          y: M().clamp(base.y, -0.4, 1.4)
-        };
+        const targetX = M().clamp(base.x, -0.4, 1.4);
+        const targetY = M().clamp(base.y, -0.4, 1.4);
+        const prev = surface.mesh.vertices[this.dragging.idx];
+        if (state.ui.softMesh !== false && prev) {
+          M().moveMeshVertexProportional(surface.mesh, this.dragging.idx, targetX - prev.x, targetY - prev.y);
+        } else {
+          surface.mesh.vertices[this.dragging.idx] = { x: targetX, y: targetY };
+        }
+        surface.corners = M().getMeshOuterCorners(surface.mesh);
         if (surface.maskAutoSync !== false) {
           surface.mask = M().buildContourMaskFromMesh(surface.mesh, 0);
         }
@@ -185,7 +195,7 @@
           y: M().clamp(base.y, -0.4, 1.4)
         };
         if (surface.geometryType === "mesh") {
-          surface.mesh = M().buildMeshFromCorners(surface.corners, surface.mesh.cols, surface.mesh.rows);
+          surface.mesh = M().deformMeshFromCorners(surface.mesh, surface.corners);
         }
         if (surface.maskAutoSync !== false) {
           surface.mask = surface.geometryType === "mesh"

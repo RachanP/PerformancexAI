@@ -2235,6 +2235,7 @@
     // Mirror active cue's REAL wing & backdrop MP4 videos inside Mapping Studio preview
     mappingStudio.contentPool.cueAutoRenderer = (ctx, w, h, groupId, opts) => {
       const cue = CUES.find((c) => c.id === activeCueId) || CUES[0];
+      const fitMode = opts?.fitMode || "contain";
       const drawPoolVideo = (src, mirrorX = false) => {
         if (!src) return false;
         const entry = mappingStudio.contentPool.getMedia(src);
@@ -2252,12 +2253,12 @@
               ctx.translate(w, 0);
               ctx.scale(-1, 1);
             }
-            window.SV_CONTENT.drawCoverMedia(ctx, entry.el, w, h);
+            window.SV_CONTENT.drawFittedMedia(ctx, entry.el, w, h, fitMode);
             ctx.restore();
             return true;
           }
         } else if (entry.el.complete && entry.el.naturalWidth > 0) {
-          window.SV_CONTENT.drawCoverMedia(ctx, entry.el, w, h);
+          window.SV_CONTENT.drawFittedMedia(ctx, entry.el, w, h, fitMode);
           return true;
         }
         return false;
@@ -2283,11 +2284,11 @@
         }
       } else if (groupId === "background") {
         if (monitorLiveVid && monitorLiveVid.readyState >= 2 && parseFloat(monitorLiveVid.style.opacity || "0") > 0.05) {
-          window.SV_CONTENT.drawCoverMedia(ctx, monitorLiveVid, w, h);
+          window.SV_CONTENT.drawFittedMedia(ctx, monitorLiveVid, w, h, fitMode);
           return;
         }
         if (monitorLiveImg && monitorLiveImg.complete && monitorLiveImg.naturalWidth > 0 && parseFloat(monitorLiveImg.style.opacity || "0") > 0.05) {
-          window.SV_CONTENT.drawCoverMedia(ctx, monitorLiveImg, w, h);
+          window.SV_CONTENT.drawFittedMedia(ctx, monitorLiveImg, w, h, fitMode);
           return;
         }
         if (drawPoolVideo(cue?.mediaSrc, false)) return;

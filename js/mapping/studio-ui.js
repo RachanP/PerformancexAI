@@ -232,8 +232,13 @@
         surface.mask[idx].y = M().clamp(surface.mask[idx].y + dy, -0.4, 1.4);
       } else if (tool === "mesh" && surface.geometryType === "mesh" && surface.mesh?.vertices?.length) {
         const idx = this.selectedPtIdx % surface.mesh.vertices.length;
-        surface.mesh.vertices[idx].x = M().clamp(surface.mesh.vertices[idx].x + dx, -0.4, 1.4);
-        surface.mesh.vertices[idx].y = M().clamp(surface.mesh.vertices[idx].y + dy, -0.4, 1.4);
+        if (this.mappingState.ui.softMesh !== false) {
+          M().moveMeshVertexProportional(surface.mesh, idx, dx, dy);
+        } else {
+          surface.mesh.vertices[idx].x = M().clamp(surface.mesh.vertices[idx].x + dx, -0.4, 1.4);
+          surface.mesh.vertices[idx].y = M().clamp(surface.mesh.vertices[idx].y + dy, -0.4, 1.4);
+        }
+        surface.corners = M().getMeshOuterCorners(surface.mesh);
         if (surface.maskAutoSync !== false) surface.mask = M().buildContourMaskFromMesh(surface.mesh, 0);
       } else if (tool === "select") {
         group.transform.x = M().clamp((group.transform.x || 0) + dx, -1, 1);
@@ -243,7 +248,7 @@
         surface.corners[idx].x = M().clamp(surface.corners[idx].x + dx, -0.4, 1.4);
         surface.corners[idx].y = M().clamp(surface.corners[idx].y + dy, -0.4, 1.4);
         if (surface.geometryType === "mesh") {
-          surface.mesh = M().buildMeshFromCorners(surface.corners, surface.mesh.cols, surface.mesh.rows);
+          surface.mesh = M().deformMeshFromCorners(surface.mesh, surface.corners);
         }
         if (surface.maskAutoSync !== false) {
           surface.mask = surface.geometryType === "mesh"
@@ -353,6 +358,7 @@
       wireToggle("ms-toggle-guides", "showGuides");
       wireToggle("ms-toggle-masks", "showMasks");
       wireToggle("ms-toggle-wire", "showMeshWire");
+      wireToggle("ms-toggle-softmesh", "softMesh");
       wireToggle("ms-toggle-snap", "snapEnabled");
 
       // Preview mode pills
@@ -550,7 +556,25 @@
       } else if (d.kind === "scale_group") {
         const curDist = Math.max(0.02, Math.hypot((nx - d.cx) * aspect, ny - d.cy));
         const ratio = curDist / Math.max(0.02, d.startDist);
-        group.transform.scale = M().clamp(d.startScale * ratio, 0.1, 4);
+        const sx = M().clamp((d.startScaleX ?? d.startScale ?? 1) * ratio, 0.1, 4);
+        const sy = M().clamp((d.startScaleY ?? d.startScale ?? 1) * ratio, 0.1, 4);
+        group.transform.scaleX = sx;
+        group.transform.scaleY = sy;
+        group.transform.scale = (sx + sy) * 0.5;
+      } else if (d.kind === "scale_group_x") {
+        const curDx = Math.max(0.015, Math.abs(nx - d.cx));
+        const ratio = curDx / Math.max(0.015, d.startHalfW);
+        const sx = M().clamp((d.startScaleX ?? 1) * ratio, 0.1, 4);
+        group.transform.lockAspect = false;
+        group.transform.scaleX = sx;
+        group.transform.scale = (sx + (group.transform.scaleY ?? group.transform.scale ?? 1)) * 0.5;
+      } else if (d.kind === "scale_group_y") {
+        const curDy = Math.max(0.015, Math.abs(ny - d.cy));
+        const ratio = curDy / Math.max(0.015, d.startHalfH);
+        const sy = M().clamp((d.startScaleY ?? 1) * ratio, 0.1, 4);
+        group.transform.lockAspect = false;
+        group.transform.scaleY = sy;
+        group.transform.scale = ((group.transform.scaleX ?? group.transform.scale ?? 1) + sy) * 0.5;
       } else if (d.kind === "rotate_group") {
         const curAng = Math.atan2(ny - d.cy, (nx - d.cx) * aspect);
         const degDelta = ((curAng - d.startAng) * 180) / Math.PI;
@@ -571,10 +595,15 @@
           : M().findSnapPoint(this.mappingState, group.id, surface.id, nx, ny, 0.014, aspect);
         this.snapPt = snap.snapped ? { x: snap.x, y: snap.y } : null;
         const base = eff.unmapPt({ x: snap.x, y: snap.y });
-        surface.mesh.vertices[d.idx] = {
-          x: M().clamp(base.x, -0.4, 1.4),
-          y: M().clamp(base.y, -0.4, 1.4)
-        };
+        const prev = surface.mesh.vertices[d.idx];
+        const nextX = M().clamp(base.x, -0.4, 1.4);
+        const nextY = M().clamp(base.y, -0.4, 1.4);
+        if (this.mappingState.ui.softMesh !== false && prev) {
+          M().moveMeshVertexProportional(surface.mesh, d.idx, nextX - prev.x, nextY - prev.y);
+        } else {
+          surface.mesh.vertices[d.idx] = { x: nextX, y: nextY };
+        }
+        surface.corners = M().getMeshOuterCorners(surface.mesh);
         if (surface.maskAutoSync !== false) {
           surface.mask = M().buildContourMaskFromMesh(surface.mesh, 0);
         }
@@ -590,7 +619,7 @@
           y: M().clamp(base.y, -0.4, 1.4)
         };
         if (surface.geometryType === "mesh") {
-          surface.mesh = M().buildMeshFromCorners(surface.corners, surface.mesh.cols, surface.mesh.rows);
+          surface.mesh = M().deformMeshFromCorners(surface.mesh, surface.corners);
         }
         if (surface.maskAutoSync !== false) {
           surface.mask = surface.geometryType === "mesh"
@@ -607,7 +636,7 @@
           surface.corners[ci] = { x: M().clamp(base.x, -0.4, 1.4), y: M().clamp(base.y, -0.4, 1.4) };
         }
         if (surface.geometryType === "mesh") {
-          surface.mesh = M().buildMeshFromCorners(surface.corners, surface.mesh.cols, surface.mesh.rows);
+          surface.mesh = M().deformMeshFromCorners(surface.mesh, surface.corners);
         }
         if (surface.maskAutoSync !== false) {
           surface.mask = surface.geometryType === "mesh"
@@ -686,6 +715,7 @@
       setTog("ms-toggle-guides", ui.showGuides, `Guides: ${ui.showGuides ? "ON" : "OFF"}`);
       setTog("ms-toggle-masks", ui.showMasks, `Masks: ${ui.showMasks ? "ON" : "OFF"}`);
       setTog("ms-toggle-wire", ui.showMeshWire, `Mesh: ${ui.showMeshWire ? "ON" : "OFF"}`);
+      setTog("ms-toggle-softmesh", ui.softMesh !== false, `Soft: ${ui.softMesh !== false ? "ON" : "OFF"}`);
       setTog("ms-toggle-snap", ui.snapEnabled, `Snap: ${ui.snapEnabled ? "ON" : "OFF"}`);
 
       if (this.syncBadgeEl) {
@@ -990,9 +1020,11 @@
       };
 
       if (isGrpScope && grpBounds) {
-        // Whole-object 4 corner scale handles + top rotation handle
+        // Whole-object 4 corner uniform-scale handles + 4 side stretch handles (X / Y) + top rotation handle
         const cx = grpBounds.minX + grpBounds.w * 0.5;
         const cy = grpBounds.minY + grpBounds.h * 0.5;
+        const curScX = selGrp.transform.scaleX ?? selGrp.transform.scale ?? 1;
+        const curScY = selGrp.transform.scaleY ?? selGrp.transform.scale ?? 1;
         const bboxCorners = [
           { x: grpBounds.minX, y: grpBounds.minY, lbl: "↖" },
           { x: grpBounds.maxX, y: grpBounds.minY, lbl: "↗" },
@@ -1008,7 +1040,31 @@
               cx,
               cy,
               startDist: Math.max(0.02, Math.hypot((c.x - cx) * aspect, c.y - cy)),
-              startScale: selGrp.transform.scale || 1
+              startScale: selGrp.transform.scale || 1,
+              startScaleX: curScX,
+              startScaleY: curScY
+            };
+          });
+        });
+        // 4 side midpoint handles for independent horizontal (Scale X) / vertical (Scale Y) resize
+        const sideHandles = [
+          { x: cx, y: grpBounds.minY, lbl: "↕", kind: "scale_group_y", idx: 5 },
+          { x: grpBounds.maxX, y: cy, lbl: "↔", kind: "scale_group_x", idx: 6 },
+          { x: cx, y: grpBounds.maxY, lbl: "↕", kind: "scale_group_y", idx: 7 },
+          { x: grpBounds.minX, y: cy, lbl: "↔", kind: "scale_group_x", idx: 8 }
+        ];
+        sideHandles.forEach((sh) => {
+          addHandle(sh.x, sh.y, sh.lbl, "edge", selGrp.color, sh.idx, () => {
+            this.dragging = {
+              kind: sh.kind,
+              groupId: selGrp.id,
+              surfaceId: selSurf.id,
+              cx,
+              cy,
+              startHalfW: Math.max(0.015, grpBounds.w * 0.5),
+              startHalfH: Math.max(0.015, grpBounds.h * 0.5),
+              startScaleX: curScX,
+              startScaleY: curScY
             };
           });
         });
@@ -1092,8 +1148,15 @@
       }
 
       const activeTf = isGrpScope ? group.transform : surface.transform;
+      const tfScX = activeTf.scaleX ?? activeTf.scale ?? 1;
+      const tfScY = activeTf.scaleY ?? activeTf.scale ?? 1;
+      const tfLock = activeTf.lockAspect !== false;
       const gFx = group.effects;
       const fit = group.content.fit;
+      const fitMode = group.content.fitMode || "contain";
+      const cScX = fit.scaleX ?? fit.scale ?? 1;
+      const cScY = fit.scaleY ?? fit.scale ?? 1;
+      const cLock = fit.lockAspect !== false;
       const isMesh = surface.geometryType === "mesh";
       const isBg = group.id === "background";
       const isExtra = surface.id.includes("_extra_");
@@ -1110,7 +1173,11 @@
           <div class="ms-prop-head"><span>${isGrpScope ? "Whole Object Transform" : "Surface Transform"}</span><button type="button" class="btn-xs" id="mp-reset-tf">Reset</button></div>
           <label class="ms-slider"><span>Position X</span><b>${(activeTf.x * 100).toFixed(0)}%</b><input id="mp-tx" type="range" min="-80" max="80" value="${Math.round(activeTf.x * 100)}" /></label>
           <label class="ms-slider"><span>Position Y</span><b>${(activeTf.y * 100).toFixed(0)}%</b><input id="mp-ty" type="range" min="-80" max="80" value="${Math.round(activeTf.y * 100)}" /></label>
-          <label class="ms-slider"><span>Scale</span><b>${Math.round(activeTf.scale * 100)}%</b><input id="mp-sc" type="range" min="25" max="250" value="${Math.round(activeTf.scale * 100)}" /></label>
+          <div class="inline-row" style="margin:2px 0 3px;">
+            <button type="button" class="btn-xs${tfLock ? " active" : ""}" id="mp-tf-lock" style="flex:1;">Lock Ratio: ${tfLock ? "ON" : "OFF"}</button>
+          </div>
+          <label class="ms-slider"><span>Scale X</span><b>${Math.round(tfScX * 100)}%</b><input id="mp-scx" type="range" min="15" max="250" value="${Math.round(tfScX * 100)}" /></label>
+          <label class="ms-slider"><span>Scale Y</span><b>${Math.round(tfScY * 100)}%</b><input id="mp-scy" type="range" min="15" max="250" value="${Math.round(tfScY * 100)}" /></label>
           <label class="ms-slider"><span>Rotation</span><b>${Math.round(activeTf.rotation)}°</b><input id="mp-rot" type="range" min="-180" max="180" value="${Math.round(activeTf.rotation)}" /></label>
         </div>
 
@@ -1165,6 +1232,7 @@
             <button type="button" class="btn-xs" id="mp-mask-del" style="flex:1;">- Vertex</button>
             <button type="button" class="btn-xs" id="mp-mask-sync" style="flex:1;">Fit Shape</button>
           </div>
+          <button type="button" class="btn-xs" id="mp-mask-fit-content" style="margin-top:4px;width:100%;" title="Shrink and center the visual asset inside the current mask polygon">Fit Asset to Mask</button>
         </div>
 
         <!-- 4. Visual Content -->
@@ -1174,6 +1242,11 @@
             <button type="button" data-mp-cmode="timeline" class="${group.content.mode === "timeline" ? "active" : ""}">Master Timeline</button>
             <button type="button" data-mp-cmode="override" class="${group.content.mode === "override" ? "active" : ""}">Manual Override</button>
           </div>
+          <div class="segmented" style="margin-bottom:5px;" title="How video/image fits inside the surface buffer">
+            <button type="button" data-mp-fitmode="contain" class="${fitMode === "contain" ? "active" : ""}">Contain</button>
+            <button type="button" data-mp-fitmode="stretch" class="${fitMode === "stretch" ? "active" : ""}">Stretch</button>
+            <button type="button" data-mp-fitmode="cover" class="${fitMode === "cover" ? "active" : ""}">Cover</button>
+          </div>
           <div class="ms-inline-sel">
             <span>Group</span>
             <select id="mp-group-content" class="zone-select compact">${contentOptionsHtml(group.content.contentId, false)}</select>
@@ -1182,7 +1255,11 @@
             <span>Surface</span>
             <select id="mp-surf-content" class="zone-select compact">${contentOptionsHtml(surface.contentOverride || "inherit", true)}</select>
           </div>
-          <label class="ms-slider"><span>Content Scale</span><b>${Math.round(fit.scale * 100)}%</b><input id="mp-csc" type="range" min="30" max="300" value="${Math.round(fit.scale * 100)}" /></label>
+          <div class="inline-row" style="margin:2px 0 3px;">
+            <button type="button" class="btn-xs${cLock ? " active" : ""}" id="mp-c-lock" style="flex:1;">Lock Ratio: ${cLock ? "ON" : "OFF"}</button>
+          </div>
+          <label class="ms-slider"><span>Scale X</span><b>${Math.round(cScX * 100)}%</b><input id="mp-cscx" type="range" min="15" max="300" value="${Math.round(cScX * 100)}" /></label>
+          <label class="ms-slider"><span>Scale Y</span><b>${Math.round(cScY * 100)}%</b><input id="mp-cscy" type="range" min="15" max="300" value="${Math.round(cScY * 100)}" /></label>
           <div class="ms-two-col">
             <label class="ms-slider"><span>Pan X</span><b>${Math.round(fit.x * 100)}%</b><input id="mp-cx" type="range" min="-150" max="150" value="${Math.round(fit.x * 100)}" /></label>
             <label class="ms-slider"><span>Pan Y</span><b>${Math.round(fit.y * 100)}%</b><input id="mp-cy" type="range" min="-150" max="150" value="${Math.round(fit.y * 100)}" /></label>
@@ -1237,7 +1314,45 @@
       // Transform (group or individual sub-surface based on active scope)
       bindRange("mp-tx", (v) => { activeTf.x = v / 100; return `${v}%`; });
       bindRange("mp-ty", (v) => { activeTf.y = v / 100; return `${v}%`; });
-      bindRange("mp-sc", (v) => { activeTf.scale = v / 100; return `${v}%`; });
+      document.getElementById("mp-tf-lock")?.addEventListener("click", () => {
+        activeTf.lockAspect = activeTf.lockAspect === false;
+        this.pushMappingToBackdrop(true);
+        this.renderProperties();
+      });
+      bindRange("mp-scx", (v) => {
+        const s = v / 100;
+        activeTf.scaleX = s;
+        if (activeTf.lockAspect !== false) {
+          activeTf.scaleY = s;
+          activeTf.scale = s;
+          const peer = document.getElementById("mp-scy");
+          if (peer) {
+            peer.value = String(v);
+            const pLbl = peer.parentElement?.querySelector("b");
+            if (pLbl) pLbl.textContent = `${v}%`;
+          }
+        } else {
+          activeTf.scale = (s + (activeTf.scaleY ?? 1)) * 0.5;
+        }
+        return `${v}%`;
+      });
+      bindRange("mp-scy", (v) => {
+        const s = v / 100;
+        activeTf.scaleY = s;
+        if (activeTf.lockAspect !== false) {
+          activeTf.scaleX = s;
+          activeTf.scale = s;
+          const peer = document.getElementById("mp-scx");
+          if (peer) {
+            peer.value = String(v);
+            const pLbl = peer.parentElement?.querySelector("b");
+            if (pLbl) pLbl.textContent = `${v}%`;
+          }
+        } else {
+          activeTf.scale = ((activeTf.scaleX ?? 1) + s) * 0.5;
+        }
+        return `${v}%`;
+      });
       bindRange("mp-rot", (v) => { activeTf.rotation = v; return `${v}°`; });
       document.getElementById("mp-reset-tf")?.addEventListener("click", () => {
         if (isGrpScope) M().resetGroupTransform(group);
@@ -1342,6 +1457,11 @@
         this.pushMappingToBackdrop(true);
         this.renderAll();
       });
+      document.getElementById("mp-mask-fit-content")?.addEventListener("click", () => {
+        M().fitContentToMask(group, surface, this.getActiveAspect());
+        this.pushMappingToBackdrop(true);
+        this.renderAll();
+      });
       document.getElementById("mp-reset-mask")?.addEventListener("click", () => {
         if (isGrpScope) M().resetGroupMasks(group);
         else M().resetSurfaceMask(group, surface.id);
@@ -1373,6 +1493,13 @@
           this.renderProperties();
         });
       });
+      document.querySelectorAll("[data-mp-fitmode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          group.content.fitMode = btn.dataset.mpFitmode;
+          this.pushMappingToBackdrop(true);
+          this.renderProperties();
+        });
+      });
       document.getElementById("mp-group-content")?.addEventListener("change", (ev) => {
         group.content.contentId = ev.target.value;
         group.content.mode = "override";
@@ -1383,7 +1510,45 @@
         surface.contentOverride = ev.target.value === "inherit" ? null : ev.target.value;
         this.pushMappingToBackdrop(true);
       });
-      bindRange("mp-csc", (v) => { group.content.fit.scale = v / 100; return `${v}%`; });
+      document.getElementById("mp-c-lock")?.addEventListener("click", () => {
+        group.content.fit.lockAspect = group.content.fit.lockAspect === false;
+        this.pushMappingToBackdrop(true);
+        this.renderProperties();
+      });
+      bindRange("mp-cscx", (v) => {
+        const s = v / 100;
+        group.content.fit.scaleX = s;
+        if (group.content.fit.lockAspect !== false) {
+          group.content.fit.scaleY = s;
+          group.content.fit.scale = s;
+          const peer = document.getElementById("mp-cscy");
+          if (peer) {
+            peer.value = String(v);
+            const pLbl = peer.parentElement?.querySelector("b");
+            if (pLbl) pLbl.textContent = `${v}%`;
+          }
+        } else {
+          group.content.fit.scale = (s + (group.content.fit.scaleY ?? 1)) * 0.5;
+        }
+        return `${v}%`;
+      });
+      bindRange("mp-cscy", (v) => {
+        const s = v / 100;
+        group.content.fit.scaleY = s;
+        if (group.content.fit.lockAspect !== false) {
+          group.content.fit.scaleX = s;
+          group.content.fit.scale = s;
+          const peer = document.getElementById("mp-cscx");
+          if (peer) {
+            peer.value = String(v);
+            const pLbl = peer.parentElement?.querySelector("b");
+            if (pLbl) pLbl.textContent = `${v}%`;
+          }
+        } else {
+          group.content.fit.scale = ((group.content.fit.scaleX ?? 1) + s) * 0.5;
+        }
+        return `${v}%`;
+      });
       bindRange("mp-cx", (v) => { group.content.fit.x = v / 100; return `${v}%`; });
       bindRange("mp-cy", (v) => { group.content.fit.y = v / 100; return `${v}%`; });
 

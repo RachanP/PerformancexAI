@@ -25,23 +25,35 @@
   }
 
   function defaultTransform() {
-    return { x: 0, y: 0, scale: 1, rotation: 0 };
+    return { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, lockAspect: true, rotation: 0 };
   }
 
   function normalizeTransform(t) {
     const src = t && typeof t === "object" ? t : {};
+    const baseScale = clamp(Number.isFinite(Number(src.scale)) ? Number(src.scale) : 1, 0.1, 4);
+    const sx = clamp(Number.isFinite(Number(src.scaleX)) ? Number(src.scaleX) : baseScale, 0.1, 4);
+    const sy = clamp(Number.isFinite(Number(src.scaleY)) ? Number(src.scaleY) : baseScale, 0.1, 4);
     return {
       x: clamp(Number(src.x) || 0, -1, 1),
       y: clamp(Number(src.y) || 0, -1, 1),
-      scale: clamp(Number.isFinite(Number(src.scale)) ? Number(src.scale) : 1, 0.1, 4),
+      scale: baseScale,
+      scaleX: sx,
+      scaleY: sy,
+      lockAspect: src.lockAspect !== false,
       rotation: clamp(Number(src.rotation) || 0, -180, 180)
     };
   }
 
   function normalizeFit(fit) {
     const src = fit && typeof fit === "object" ? fit : {};
+    const baseScale = clamp(Number.isFinite(Number(src.scale)) ? Number(src.scale) : 1, 0.1, 4);
+    const sx = clamp(Number.isFinite(Number(src.scaleX)) ? Number(src.scaleX) : baseScale, 0.1, 4);
+    const sy = clamp(Number.isFinite(Number(src.scaleY)) ? Number(src.scaleY) : baseScale, 0.1, 4);
     return {
-      scale: clamp(Number.isFinite(Number(src.scale)) ? Number(src.scale) : 1, 0.2, 4),
+      scale: baseScale,
+      scaleX: sx,
+      scaleY: sy,
+      lockAspect: src.lockAspect !== false,
       x: clamp(Number(src.x) || 0, -2, 2),
       y: clamp(Number(src.y) || 0, -2, 2),
       rotation: clamp(Number(src.rotation) || 0, -180, 180)
@@ -269,6 +281,83 @@
     ];
   }
 
+  function bilerp4(corners, u, v) {
+    const tx = corners[0].x + (corners[1].x - corners[0].x) * u;
+    const ty = corners[0].y + (corners[1].y - corners[0].y) * u;
+    const bx = corners[3].x + (corners[2].x - corners[3].x) * u;
+    const by = corners[3].y + (corners[2].y - corners[3].y) * u;
+    return { x: tx + (bx - tx) * v, y: ty + (by - ty) * v };
+  }
+
+  /**
+   * Proportionally deforms an existing mesh when its 4 outer corners change,
+   * preserving sculpted interior curvature instead of resetting to a flat grid.
+   */
+  function deformMeshFromCorners(mesh, newCorners) {
+    if (!mesh || !Array.isArray(mesh.vertices) || !Array.isArray(newCorners) || newCorners.length !== 4) {
+      return buildMeshFromCorners(newCorners, mesh?.cols || 3, mesh?.rows || 3);
+    }
+    const cols = mesh.cols;
+    const rows = mesh.rows;
+    const stride = cols + 1;
+    const oldCorners = getMeshOuterCorners(mesh);
+    const oldW = Math.max(0.01, Math.hypot(oldCorners[1].x - oldCorners[0].x, oldCorners[1].y - oldCorners[0].y));
+    const oldH = Math.max(0.01, Math.hypot(oldCorners[3].x - oldCorners[0].x, oldCorners[3].y - oldCorners[0].y));
+    const newW = Math.max(0.01, Math.hypot(newCorners[1].x - newCorners[0].x, newCorners[1].y - newCorners[0].y));
+    const newH = Math.max(0.01, Math.hypot(newCorners[3].x - newCorners[0].x, newCorners[3].y - newCorners[0].y));
+    const ratioX = clamp(newW / oldW, 0.2, 5);
+    const ratioY = clamp(newH / oldH, 0.2, 5);
+
+    const nextVerts = [];
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols;
+        const idx = r * stride + c;
+        const oldBase = bilerp4(oldCorners, u, v);
+        const newBase = bilerp4(newCorners, u, v);
+        const cur = mesh.vertices[idx];
+        // Scale sculpted interior offset proportionally with new outer dimensions
+        const offX = (cur.x - oldBase.x) * ratioX;
+        const offY = (cur.y - oldBase.y) * ratioY;
+        nextVerts.push({
+          x: Number(clamp(newBase.x + offX, -0.4, 1.4).toFixed(5)),
+          y: Number(clamp(newBase.y + offY, -0.4, 1.4).toFixed(5))
+        });
+      }
+    }
+    return { cols, rows, vertices: nextVerts };
+  }
+
+  /**
+   * Moves a mesh vertex and smoothly pulls neighboring vertices with raised-cosine falloff
+   * so dragging an edge shrinks/stretches the entire asset organically without pinching.
+   */
+  function moveMeshVertexProportional(mesh, idx, dx, dy, radiusNorm = 0.72) {
+    if (!mesh || !Array.isArray(mesh.vertices) || idx < 0 || idx >= mesh.vertices.length) return;
+    const cols = Math.max(1, mesh.cols);
+    const rows = Math.max(1, mesh.rows);
+    const stride = cols + 1;
+    const srcRow = Math.floor(idx / stride);
+    const srcCol = idx % stride;
+    const srcU = srcCol / cols;
+    const srcV = srcRow / rows;
+    const rad = Math.max(0.05, radiusNorm);
+
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const i = r * stride + c;
+        const d = Math.hypot(c / cols - srcU, r / rows - srcV);
+        if (d > rad) continue;
+        const w = i === idx ? 1.0 : 0.5 * (1 + Math.cos((Math.PI * d) / rad));
+        mesh.vertices[i] = {
+          x: Number(clamp(mesh.vertices[i].x + dx * w, -0.4, 1.4).toFixed(5)),
+          y: Number(clamp(mesh.vertices[i].y + dy * w, -0.4, 1.4).toFixed(5))
+        };
+      }
+    }
+  }
+
   function buildContourMaskFromMesh(mesh, stepsPerEdge = 2) {
     const pts = [];
     const cols = mesh.cols;
@@ -339,13 +428,14 @@
 
   function applyTransformToPoint(pt, pivot, tf, aspect = 16 / 9) {
     if (!tf) return clonePt(pt);
-    const sx = tf.scale ?? 1;
+    const sx = tf.scaleX ?? tf.scale ?? 1;
+    const sy = tf.scaleY ?? tf.scale ?? 1;
     const tx = tf.x ?? 0;
     const ty = tf.y ?? 0;
     const rad = ((tf.rotation ?? 0) * Math.PI) / 180;
-    // Rotate in aspect-corrected space so rotation never skews circles into ellipses
+    // Scale independently on X/Y, then rotate in aspect-corrected space
     let dx = (pt.x - pivot.x) * aspect * sx;
-    let dy = (pt.y - pivot.y) * sx;
+    let dy = (pt.y - pivot.y) * sy;
     if (Math.abs(rad) > 1e-6) {
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
@@ -362,7 +452,8 @@
 
   function inverseTransformPoint(pt, pivot, tf, aspect = 16 / 9) {
     if (!tf) return clonePt(pt);
-    const sx = Math.max(0.05, tf.scale ?? 1);
+    const sx = Math.max(0.05, tf.scaleX ?? tf.scale ?? 1);
+    const sy = Math.max(0.05, tf.scaleY ?? tf.scale ?? 1);
     const tx = tf.x ?? 0;
     const ty = tf.y ?? 0;
     const rad = -((tf.rotation ?? 0) * Math.PI) / 180;
@@ -378,7 +469,7 @@
     }
     return {
       x: pivot.x + dx / (aspect * sx),
-      y: pivot.y + dy / sx
+      y: pivot.y + dy / sy
     };
   }
 
@@ -771,8 +862,9 @@
         content: {
           mode: "timeline", // 'timeline' | 'override'
           contentId: presetId === "stage_3object_fx" ? "atmospheric_particles" : "cue_auto",
+          fitMode: "contain", // 'contain' | 'stretch' | 'cover'
           cueAuto: presetId !== "stage_3object_fx",
-          fit: { scale: 1, x: 0, y: 0, rotation: 0 }
+          fit: normalizeFit({})
         },
         effects: normalizeEffects({}, { punchOutObjects: true }),
         subSurfaces: [
@@ -817,8 +909,9 @@
         content: {
           mode: "timeline",
           contentId: presetId === "stage_3object_fx" ? "brain_animation" : "cue_auto",
+          fitMode: "contain",
           cueAuto: presetId !== "stage_3object_fx",
-          fit: { scale: 1, x: 0, y: 0, rotation: 0 }
+          fit: normalizeFit({})
         },
         effects: normalizeEffects({}, { glow: 0.2 }),
         subSurfaces: [
@@ -863,8 +956,9 @@
         content: {
           mode: "timeline",
           contentId: presetId === "stage_3object_fx" ? "data_visualization" : "cue_auto",
+          fitMode: "contain",
           cueAuto: presetId !== "stage_3object_fx",
-          fit: { scale: 1, x: 0, y: 0, rotation: 0 }
+          fit: normalizeFit({})
         },
         effects: normalizeEffects({}, {}),
         subSurfaces: buildCenterTableSurfaces()
@@ -887,8 +981,9 @@
         content: {
           mode: "timeline",
           contentId: presetId === "stage_3object_fx" ? "energy_rings" : "cue_auto",
+          fitMode: "contain",
           cueAuto: presetId !== "stage_3object_fx",
-          fit: { scale: 1, x: 0, y: 0, rotation: 0 }
+          fit: normalizeFit({})
         },
         effects: normalizeEffects({}, { glow: 0.25 }),
         subSurfaces: buildRightTallSurfaces()
@@ -930,6 +1025,7 @@
         selectedSurfaceId: "left_mesh",
         selectionScope: "surface", // 'group' (whole object) | 'surface' (individual face)
         tool: "mesh", // 'select' | 'corners' | 'mesh' | 'mask' | 'content'
+        softMesh: true,
         showGuides: true,
         showMasks: true,
         showMeshWire: true,
@@ -1287,6 +1383,7 @@
         content: {
           mode: rc.mode === "override" ? "override" : "timeline",
           contentId: typeof rc.contentId === "string" && rc.contentId ? rc.contentId : dGrp.content.contentId,
+          fitMode: ["contain", "stretch", "cover"].includes(rc.fitMode) ? rc.fitMode : "contain",
           cueAuto: Boolean(rc.cueAuto),
           fit: normalizeFit(rc.fit)
         },
@@ -1324,6 +1421,7 @@
         selectedSurfaceId: selSurf,
         selectionScope: ui.selectionScope === "group" ? "group" : "surface",
         tool: ["select", "corners", "mesh", "mask", "content"].includes(ui.tool) ? ui.tool : "mesh",
+        softMesh: ui.softMesh !== false,
         showGuides: ui.showGuides !== false,
         showMasks: ui.showMasks !== false,
         showMeshWire: ui.showMeshWire !== false,
@@ -1403,6 +1501,45 @@
     return { minX, maxX, minY, maxY, w: Math.max(0.01, maxX - minX), h: Math.max(0.01, maxY - minY) };
   }
 
+  /**
+   * Shrinks & centers group.content.fit so the asset sits cleanly inside the surface's polygon mask.
+   */
+  function fitContentToMask(group, surface, aspect = 16 / 9) {
+    if (!group || !surface) return;
+    const eff = getEffectiveSurfaceGeometry(group, surface, aspect);
+    const surfPts = eff.mesh ? eff.mesh.vertices : eff.corners;
+    const maskPts = eff.maskScreen;
+    if (!surfPts?.length || !maskPts?.length) return;
+
+    const bounds = (pts) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      return { minX, maxX, minY, maxY, w: Math.max(0.01, maxX - minX), h: Math.max(0.01, maxY - minY) };
+    };
+    const sb = bounds(surfPts);
+    const mb = bounds(maskPts);
+    const rx = clamp(mb.w / sb.w, 0.1, 2.5);
+    const ry = clamp(mb.h / sb.h, 0.1, 2.5);
+    const uniform = Math.min(rx, ry);
+    const cxOff = clamp(((mb.minX + mb.maxX) * 0.5 - (sb.minX + sb.maxX) * 0.5) / sb.w, -1.5, 1.5);
+    const cyOff = clamp(((mb.minY + mb.maxY) * 0.5 - (sb.minY + sb.maxY) * 0.5) / sb.h, -1.5, 1.5);
+
+    const lock = group.content.fit?.lockAspect !== false;
+    group.content.fit = normalizeFit({
+      ...group.content.fit,
+      scale: lock ? uniform : (rx + ry) * 0.5,
+      scaleX: lock ? uniform : rx,
+      scaleY: lock ? uniform : ry,
+      x: cxOff,
+      y: cyOff
+    });
+  }
+
   global.SV_MAPPING = {
     SCHEMA_VERSION,
     GROUP_ORDER_DEFAULT,
@@ -1423,6 +1560,9 @@
     resampleMeshGrid,
     smoothMeshInterior,
     getMeshOuterCorners,
+    deformMeshFromCorners,
+    moveMeshVertexProportional,
+    fitContentToMask,
     buildContourMaskFromMesh,
     buildRectMask,
     buildEllipseMask,

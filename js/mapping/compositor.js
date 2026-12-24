@@ -41,7 +41,7 @@
 
     uniform vec4 u_uvRect;       // x, y, w, h (continuous vs independent mapping)
     uniform vec2 u_contentOffset;
-    uniform float u_contentScale;
+    uniform vec2 u_contentScale; // scaleX, scaleY
     uniform float u_contentRot;
 
     uniform float u_opacity;
@@ -66,7 +66,7 @@
       vec2 uv = u_uvRect.xy + baseUv * u_uvRect.zw;
       vec2 c = vec2(0.5, 0.5);
       vec2 p = uv - c - u_contentOffset;
-      float sc = max(0.05, u_contentScale);
+      vec2 sc = max(vec2(0.05), u_contentScale);
       p /= sc;
       float r = radians(u_contentRot);
       float cr = cos(r);
@@ -556,6 +556,7 @@
         const resH = grp.resolution?.h || 480;
         const baseOpts = {
           groupId: gid,
+          fitMode: grp.content?.fitMode || "contain",
           tension,
           waterSafe,
           actors,
@@ -660,7 +661,9 @@
               : surf.uvRect || { x: 0, y: 0, w: 1, h: 1 };
           gl.uniform4f(this.uniforms.u_uvRect, uvr.x, uvr.y, uvr.w, uvr.h);
           gl.uniform2f(this.uniforms.u_contentOffset, fit.x || 0, fit.y || 0);
-          gl.uniform1f(this.uniforms.u_contentScale, (fit.scale || 1) + (tlFx.pulseScale || 0));
+          const scX = (fit.scaleX ?? fit.scale ?? 1) + (tlFx.pulseScale || 0);
+          const scY = (fit.scaleY ?? fit.scale ?? 1) + (tlFx.pulseScale || 0);
+          gl.uniform2f(this.uniforms.u_contentScale, scX, scY);
           gl.uniform1f(this.uniforms.u_contentRot, fit.rotation || 0);
 
           const surfAlpha = isGrid ? 1.0 : grpAlpha * (surf.opacity ?? 1);

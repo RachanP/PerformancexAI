@@ -1353,40 +1353,34 @@
   });
 
   new p5((p) => {
-    function drawDomMediaCover(ctx, el, dw, dh, mirrorX = false) {
+    function drawDomMediaCover(ctx, el, dw, dh, mirrorX = false, fitMode = "contain") {
       if (!el) return;
       const isVid = el.tagName === "VIDEO";
       if (isVid && el.readyState < 2) return;
       if (!isVid && (!el.complete || !el.naturalWidth)) return;
-      const sw = el.videoWidth || el.naturalWidth || 0;
-      const sh = el.videoHeight || el.naturalHeight || 0;
-      if (!sw || !sh) return;
-      const sr = sw / sh;
-      const dr = dw / dh;
-      let sx = 0, sy = 0, cw = sw, ch = sh;
-      if (sr > dr) {
-        cw = sh * dr;
-        sx = (sw - cw) * 0.5;
-      } else {
-        ch = sw / dr;
-        sy = (sh - ch) * 0.5;
-      }
       ctx.save();
       if (mirrorX) {
         ctx.translate(dw, 0);
         ctx.scale(-1, 1);
       }
-      try { ctx.drawImage(el, sx, sy, cw, ch, 0, 0, dw, dh); } catch (_) {}
+      try {
+        if (window.SV_CONTENT && typeof window.SV_CONTENT.drawFittedMedia === "function") {
+          window.SV_CONTENT.drawFittedMedia(ctx, el, dw, dh, fitMode);
+        } else {
+          ctx.drawImage(el, 0, 0, dw, dh);
+        }
+      } catch (_) {}
       ctx.restore();
     }
 
-    function renderCueAutoLayer(ctx, w, h, groupId) {
+    function renderCueAutoLayer(ctx, w, h, groupId, opts = {}) {
       const cue = getCueById(activeCueId);
       if (!cue) return;
+      const fitMode = opts?.fitMode || "contain";
 
       if (groupId === "left") {
         if (cue.leftMediaSrc && wingLeftMediaBySrc.has(cue.leftMediaSrc)) {
-          drawDomMediaCover(ctx, wingLeftMediaBySrc.get(cue.leftMediaSrc).el, w, h, false);
+          drawDomMediaCover(ctx, wingLeftMediaBySrc.get(cue.leftMediaSrc).el, w, h, false, fitMode);
         }
         if (wingLeftCanvas) {
           try { ctx.drawImage(wingLeftCanvas, 0, 0, w, h); } catch (_) {}
@@ -1395,7 +1389,7 @@
       }
       if (groupId === "right") {
         if (cue.rightMediaSrc && wingRightMediaBySrc.has(cue.rightMediaSrc)) {
-          drawDomMediaCover(ctx, wingRightMediaBySrc.get(cue.rightMediaSrc).el, w, h, Boolean(cue.rightMirror));
+          drawDomMediaCover(ctx, wingRightMediaBySrc.get(cue.rightMediaSrc).el, w, h, Boolean(cue.rightMirror), fitMode);
         }
         if (wingRightCanvas) {
           try { ctx.drawImage(wingRightCanvas, 0, 0, w, h); } catch (_) {}
@@ -1404,7 +1398,7 @@
       }
       if (groupId === "center") {
         if (cue.platformMediaSrc && platformMediaBySrc.has(cue.platformMediaSrc)) {
-          drawDomMediaCover(ctx, platformMediaBySrc.get(cue.platformMediaSrc).el, w, h, false);
+          drawDomMediaCover(ctx, platformMediaBySrc.get(cue.platformMediaSrc).el, w, h, false, fitMode);
         }
         if (platformCanvas) {
           try { ctx.drawImage(platformCanvas, 0, 0, w, h); } catch (_) {}
@@ -1433,7 +1427,7 @@
             ctx.scale(sc, sc);
             ctx.translate(-ox, -oy);
           }
-          drawDomMediaCover(ctx, entry.el, w, h, false);
+          drawDomMediaCover(ctx, entry.el, w, h, false, fitMode);
           ctx.restore();
         }
       }

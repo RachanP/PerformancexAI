@@ -70,6 +70,35 @@
     lastWallMs: null
   };
 
+  // Scene 13 (Q13: voice_trigger) state & dedicated crossfade media pool
+  const q13CfgCue = CUES.find((c) => c.kind === "voice_trigger" || c.sceneVisual === "voice_trigger") || null;
+  const q13VoiceCfg = q13CfgCue?.voiceConfig || { crossfadeMs: 650, defaultStateId: "default", states: [] };
+  const q13States = Array.isArray(q13VoiceCfg.states) ? q13VoiceCfg.states : [];
+  const q13MediaById = new Map(); // stateId -> { el, type, src, ready, errored, pauseTimer }
+  const q13State = {
+    activeStateId: q13VoiceCfg.defaultStateId || "default",
+    lastKeyword: null,
+    triggeredAtMs: 0
+  };
+
+  function getQ13ActiveDef() {
+    return q13States.find((s) => s.id === q13State.activeStateId) || q13States[0] || null;
+  }
+
+  function getQ13Payload() {
+    const def = getQ13ActiveDef();
+    const entry = def ? q13MediaById.get(def.id) : null;
+    const hasLoadedMedia = Boolean(entry && entry.ready && !entry.errored);
+    return {
+      activeStateId: q13State.activeStateId,
+      label: def?.label || "เริ่มต้น (จอดำ)",
+      fallbackTheme: def?.fallbackTheme || "idle",
+      lastKeyword: q13State.lastKeyword,
+      hasLoadedMedia,
+      mediaSrc: hasLoadedMedia ? entry.src : null
+    };
+  }
+
   function getQ11Payload() {
     const dur = Math.max(1, Number(q11State.durationSec) || 30);
     return {
@@ -248,6 +277,54 @@
       el.style.opacity = "0";
       mediaLayerEl.appendChild(el);
       mediaBySrc.set(cue.mediaSrc, { el, type: isVid ? "video" : "image", src: cue.mediaSrc });
+    }
+
+    // Pre-mount Scene 13 (Q13) Voice-Triggered Backdrop media pool (supports .mp4/.webm + .jpg/.png)
+    for (const st of q13States) {
+      if (!st.mediaSrc || q13MediaById.has(st.id)) continue;
+      const isVid = isVideoPath(st.mediaSrc);
+      const entry = { el: null, type: isVid ? "video" : "image", src: st.mediaSrc, ready: false, errored: false, pauseTimer: null };
+      let el;
+      if (isVid) {
+        el = document.createElement("video");
+        el.src = `${st.mediaSrc}?v=${STAGE_VERSION}`;
+        el.preload = "auto";
+        el.loop = true;
+        el.muted = true;
+        el.playsInline = true;
+        el.className = "media-slot";
+        el.addEventListener("loadeddata", () => {
+          entry.ready = true;
+          entry.errored = false;
+          updateQ13MediaVisibility();
+          broadcastState();
+        });
+        el.addEventListener("error", () => {
+          entry.ready = false;
+          entry.errored = true;
+          el.style.opacity = "0";
+        });
+      } else {
+        el = document.createElement("img");
+        el.src = `${st.mediaSrc}?v=${STAGE_VERSION}`;
+        el.alt = st.label || st.id;
+        el.className = "media-slot";
+        el.addEventListener("load", () => {
+          entry.ready = true;
+          entry.errored = false;
+          updateQ13MediaVisibility();
+          broadcastState();
+        });
+        el.addEventListener("error", () => {
+          entry.ready = false;
+          entry.errored = true;
+          el.style.opacity = "0";
+        });
+      }
+      el.style.opacity = "0";
+      mediaLayerEl.appendChild(el);
+      entry.el = el;
+      q13MediaById.set(st.id, entry);
     }
 
     // Preload real composite intro videos (e.g., Q01 camera glitch + LED 5-4-3-2-1)
@@ -554,8 +631,51 @@
 
   function getActiveMediaEntry() {
     const cue = getCueById(activeCueId);
-    if (!cue || !cue.mediaSrc) return null;
+    if (!cue) return null;
+    if (cue.kind === "voice_trigger") {
+      const entry = q13MediaById.get(q13State.activeStateId);
+      return entry && entry.ready && !entry.errored ? entry : null;
+    }
+    if (!cue.mediaSrc) return null;
     return mediaBySrc.get(cue.mediaSrc) || null;
+  }
+
+  function updateQ13MediaVisibility(forceCssTransition = null) {
+    const activeCue = getCueById(activeCueId);
+    const onQ13 = activeCue?.kind === "voice_trigger";
+    const masterVis = isBlackout ? 0 : fx.dimmer;
+    const crossfadeMs = Math.max(100, Number(q13VoiceCfg.crossfadeMs) || 650);
+    const cssTransition =
+      forceCssTransition !== null
+        ? forceCssTransition
+        : fx.transitionMode === "cut"
+        ? "none"
+        : `opacity ${crossfadeMs}ms ease`;
+
+    for (const [stateId, entry] of q13MediaById.entries()) {
+      const isCurrent = Boolean(onQ13 && stateId === q13State.activeStateId && entry.ready && !entry.errored);
+      const shouldShow = isCurrent && masterVis > 0.01;
+      entry.el.style.transition = cssTransition;
+      entry.el.style.opacity = shouldShow ? String(masterVis) : "0";
+
+      if (entry.type === "video") {
+        if (shouldShow) {
+          clearTimeout(entry.pauseTimer);
+          entry.pauseTimer = null;
+          if (entry.el.paused) {
+            entry.el.play().catch(() => {});
+          }
+        } else if (!entry.el.paused) {
+          clearTimeout(entry.pauseTimer);
+          const delay = cssTransition === "none" ? 0 : crossfadeMs + 80;
+          entry.pauseTimer = setTimeout(() => {
+            if (activeCueId !== q13CfgCue?.id || q13State.activeStateId !== stateId || isBlackout) {
+              try { entry.el.pause(); } catch (_) {}
+            }
+          }, delay);
+        }
+      }
+    }
   }
 
   function resetMediaTransforms() {
@@ -590,6 +710,8 @@
         entry.el.style.filter = "";
       }
     }
+
+    updateQ13MediaVisibility(forceCssTransition);
   }
 
   function resolveCueTransition(targetCue) {
@@ -986,6 +1108,7 @@
         zoneState: keystone && typeof keystone.exportState === "function" ? keystone.exportState() : null,
         fx: { ...fx, faceSpot: { ...fx.faceSpot } },
         q11: getQ11Payload(),
+        q13: getQ13Payload(),
         video: getVideoStatePayload(),
         tracking: tracker ? tracker.getStatusSummary() : null,
         actors: tracker
@@ -1283,6 +1406,21 @@
           q11State.lastWallMs = null;
           pushLog("Q11", `ตั้งระยะเวลาฉาก 11 เป็น ${nextDur} วินาที`);
           broadcastState();
+          break;
+        }
+        case "Q13_SET_STATE": {
+          const nextId = String(msg.stateId || q13VoiceCfg.defaultStateId || "default");
+          const valid = q13States.find((s) => s.id === nextId);
+          if (valid) {
+            q13State.activeStateId = valid.id;
+            q13State.lastKeyword = msg.keyword || null;
+            q13State.triggeredAtMs = performance.now();
+            updateQ13MediaVisibility();
+            const kwText = msg.keyword ? ` ("${msg.keyword}")` : "";
+            pushLog("Q13", `เปลี่ยนฉากเสียง → ${valid.label}${kwText}`);
+            showToast(`Q13: ${valid.label}`);
+            broadcastState();
+          }
           break;
         }
         case "REQUEST_SYNC":
@@ -1755,7 +1893,9 @@
       }
 
       const cue = getCueById(activeCueId);
-      const hasActiveMedia = Boolean(cue?.mediaSrc && mediaBySrc.has(cue.mediaSrc));
+      const hasActiveMedia = Boolean(
+        (cue?.mediaSrc && mediaBySrc.has(cue.mediaSrc)) || cue?.kind === "voice_trigger"
+      );
 
       if (hasActiveMedia) {
         p.clear(); // Transparent canvas over active video/image backdrop
@@ -1927,6 +2067,7 @@
         waterSafe: fx.waterSafe,
         faceSpot: fx.faceSpot,
         q11: getQ11Payload(),
+        q13: getQ13Payload(),
         visibility: masterVisibility * (1 - dipCurtainAlpha),
         trackerVideo: tracker?.video?.elt || null,
         actors: tracker

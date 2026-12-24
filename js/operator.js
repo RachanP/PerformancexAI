@@ -113,6 +113,13 @@
   const q11ResetBtn = document.getElementById("q11-reset-btn");
   const q11DurationInput = document.getElementById("q11-duration-input");
 
+  // Scene 13 (Q13: Voice Keyword Trigger) DOM refs
+  const q13MicBadge = document.getElementById("q13-mic-badge");
+  const q13MicToggleBtn = document.getElementById("q13-mic-toggle-btn");
+  const q13ResetBtn = document.getElementById("q13-reset-btn");
+  const q13TranscriptBox = document.getElementById("q13-transcript-box");
+  const q13StateChipsEl = document.getElementById("q13-state-chips");
+
   const ZONE_IDS = ["center", "left", "right", "platform"];
   const ZONE_COLORS = { center: "#38bdf8", left: "#22c55e", right: "#f43f5e", platform: "#f59e0b" };
   const ZONE_LABELS = { center: "CENTER", left: "LEFT WING", right: "RIGHT WING", platform: "PLATFORM" };
@@ -1309,6 +1316,116 @@
     q11DurationInput.value = String(dur);
     send({ type: "Q11_SET_DURATION", value: dur });
   });
+
+  // Scene 13 (Q13: Voice Keyword Trigger) controls & Web Speech API integration
+  const q13CueCfg = CUES.find((c) => c.kind === "voice_trigger" || c.sceneVisual === "voice_trigger") || null;
+  const q13VoiceCfg = q13CueCfg?.voiceConfig || { lang: "th-TH", defaultStateId: "default", states: [] };
+  const q13States = Array.isArray(q13VoiceCfg.states) ? q13VoiceCfg.states : [];
+  let q13ActiveStateId = q13VoiceCfg.defaultStateId || "default";
+  let q13LastMatchLabel = "";
+
+  function renderQ13StateChips() {
+    if (!q13StateChipsEl) return;
+    if (!q13StateChipsEl.childElementCount) {
+      q13States.forEach((st) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "q13-chip";
+        btn.dataset.q13State = st.id;
+        btn.style.setProperty("--chip-accent", st.accentColor || "#ec4899");
+        btn.textContent = st.label.replace(/\s*\(.*\)$/, "");
+        btn.title = `${st.label} · คำพูด: ${(st.keywords || []).join(", ")}`;
+        btn.addEventListener("click", () => {
+          triggerQ13State(st.id, "กดมือ", "");
+        });
+        q13StateChipsEl.appendChild(btn);
+      });
+    }
+    q13StateChipsEl.querySelectorAll(".q13-chip").forEach((el) => {
+      el.classList.toggle("active", el.dataset.q13State === q13ActiveStateId);
+    });
+  }
+
+  function renderQ13Transcript({ finalText = "", interimText = "", error = null } = {}) {
+    if (!q13TranscriptBox) return;
+    if (error) {
+      q13TranscriptBox.innerHTML = `<span class="q13-transcript-error">${error}</span>`;
+      return;
+    }
+    const parts = [];
+    const safeFinal = String(finalText || "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+    const safeInterim = String(interimText || "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+    if (safeFinal) parts.push(`<span>${safeFinal}</span>`);
+    if (safeInterim) parts.push(`<span class="q13-transcript-interim">${safeInterim}</span>`);
+    if (!parts.length) {
+      parts.push(`<span class="q13-transcript-muted">กำลังรอเสียงพูด... (ไฟ · ฝน · ฟ้าผ่า · ปกติ)</span>`);
+    }
+    const matchHtml = q13LastMatchLabel
+      ? `<div><span class="q13-transcript-match">${q13LastMatchLabel}</span></div>`
+      : "";
+    q13TranscriptBox.innerHTML = `${parts.join(" ")}${matchHtml}`;
+  }
+
+  function triggerQ13State(stateId, keyword = "", transcript = "") {
+    if (q13CueCfg && activeCueId !== q13CueCfg.id) {
+      send({ type: "SET_CUE", cueId: q13CueCfg.id });
+    }
+    q13ActiveStateId = stateId;
+    q13Engine?.setActiveStateId(stateId);
+    const stObj = q13States.find((s) => s.id === stateId);
+    if (stObj) {
+      q13LastMatchLabel = keyword ? `จับคำได้: "${keyword}" → ${stObj.label}` : `ฉาก: ${stObj.label}`;
+    }
+    renderQ13StateChips();
+    send({ type: "Q13_SET_STATE", stateId, keyword, transcript });
+  }
+
+  const q13Engine =
+    typeof window.SV_VoiceTrigger === "function"
+      ? new window.SV_VoiceTrigger(q13VoiceCfg, {
+          onTranscript: ({ finalText, interimText }) => {
+            renderQ13Transcript({ finalText, interimText });
+          },
+          onMatch: ({ state, matchedKeyword, transcript }) => {
+            triggerQ13State(state.id, matchedKeyword, transcript);
+            renderQ13Transcript({ finalText: transcript });
+          },
+          onStatusChange: ({ supported, listening, wantListening, error }) => {
+            if (q13MicBadge) {
+              q13MicBadge.textContent = !supported
+                ? "ไม่รองรับ"
+                : listening
+                ? "กำลังฟัง (th-TH)"
+                : wantListening
+                ? "กำลังเชื่อมต่อไมค์..."
+                : "ไมค์: ปิด";
+            }
+            if (q13MicToggleBtn) {
+              q13MicToggleBtn.classList.toggle("listening", Boolean(wantListening));
+              q13MicToggleBtn.textContent = wantListening ? "ปิดไมค์ Q13" : "เปิดไมค์ Q13";
+            }
+            if (error) {
+              renderQ13Transcript({ error });
+            } else if (listening && !q13LastMatchLabel) {
+              renderQ13Transcript({});
+            }
+          }
+        })
+      : null;
+
+  renderQ13StateChips();
+
+  q13MicToggleBtn?.addEventListener("click", () => {
+    if (!q13Engine) return;
+    if (!q13Engine.wantListening && q13CueCfg && activeCueId !== q13CueCfg.id) {
+      send({ type: "SET_CUE", cueId: q13CueCfg.id });
+    }
+    q13Engine.toggle();
+  });
+
+  q13ResetBtn?.addEventListener("click", () => {
+    triggerQ13State(q13VoiceCfg.defaultStateId || "default", "รีเซ็ต", "");
+  });
   document.getElementById("cal-done-btn").addEventListener("click", () => {
     persistCameraQuadLocally();
     send({ type: "SET_CAMERA_QUAD", quad: calQuad });
@@ -1924,6 +2041,12 @@
           ? "เดินต่อ Q11"
           : "เริ่ม Q11";
       }
+    }
+
+    if (s.q13 && s.q13.activeStateId) {
+      q13ActiveStateId = s.q13.activeStateId;
+      q13Engine?.setActiveStateId(q13ActiveStateId);
+      renderQ13StateChips();
     }
 
     // Video State & PGM Monitor Mirror

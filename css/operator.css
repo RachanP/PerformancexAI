@@ -1218,3 +1218,88 @@ select:focus {
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
+
+/* Scene 13 (Q13) Voice Keyword Trigger Panel */
+.q13-voice-panel {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.q13-voice-panel .btn-primary.listening {
+  background: #ec4899;
+  border-color: #f472b6;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.45);
+}
+
+.q13-transcript-box {
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 5px 7px;
+  min-height: 34px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.q13-transcript-muted {
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+.q13-transcript-interim {
+  color: #f472b6;
+}
+
+.q13-transcript-match {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(236, 72, 153, 0.18);
+  border: 1px solid rgba(236, 72, 153, 0.45);
+  color: #fbcfe8;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.q13-transcript-error {
+  color: #fca5a5;
+}
+
+.q13-state-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.q13-chip {
+  padding: 4px 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q13-chip:hover {
+  border-color: var(--chip-accent, #ec4899);
+  color: var(--text-primary);
+}
+
+.q13-chip.active {
+  background: var(--chip-accent, #ec4899);
+  border-color: var(--chip-accent, #ec4899);
+  color: #fff;
+}

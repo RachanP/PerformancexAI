@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silenced Voices — Stage Control</title>
-    <link rel="stylesheet" href="css/operator.css?v=86" />
+    <link rel="stylesheet" href="css/operator.css?v=87" />
   </head>
   <body>
     <div class="studio-shell">
@@ -279,6 +279,21 @@
                 </label>
               </div>
             </div>
+
+            <div class="sub-section q13-voice-panel">
+              <div class="sub-head">
+                <span>Q13 จับเสียงไมค์ (Voice Trigger)</span>
+                <strong id="q13-mic-badge" class="meta-tag">ไมค์: ปิด</strong>
+              </div>
+              <div class="inline-row">
+                <button id="q13-mic-toggle-btn" class="btn-primary btn-sm" style="flex:1;">เปิดไมค์ Q13</button>
+                <button id="q13-reset-btn" class="btn-xs">รีเซ็ตจอดำ</button>
+              </div>
+              <div id="q13-transcript-box" class="q13-transcript-box">
+                <span class="q13-transcript-muted">กด "เปิดไมค์ Q13" แล้วพูด: ไฟ · ฝน · ฟ้าผ่า · ปกติ</span>
+              </div>
+              <div id="q13-state-chips" class="q13-state-chips"></div>
+            </div>
           </section>
 
           <section class="panel grow">
@@ -527,7 +542,8 @@
       </footer>
     </div>
 
-    <script src="js/config.js?v=86"></script>
-    <script src="js/operator.js?v=86"></script>
+    <script src="js/config.js?v=87"></script>
+    <script src="js/voice-trigger.js?v=87"></script>
+    <script src="js/operator.js?v=87"></script>
   </body>
 </html>

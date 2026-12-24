@@ -792,6 +792,64 @@
       drawECG(ctx, bx, by + 70, bw, 80, timeSec, remain < 0.08 ? 0.01 : 1.5 + drain * 2, remain < 0.08 ? 0.02 : 0.7, col, 2.5);
       ctx.restore();
     }
+
+    // Q13: Voice Keyword Trigger — Procedural fallback only when real media isn't loaded yet
+    if (kind === "voice_trigger") {
+      const q13 = state.q13 || { fallbackTheme: "idle", hasLoadedMedia: false };
+      if (q13.hasLoadedMedia || q13.fallbackTheme === "idle") {
+        ctx.restore();
+        return;
+      }
+
+      if (q13.fallbackTheme === "fire") {
+        const bg = ctx.createLinearGradient(0, h, 0, 0);
+        bg.addColorStop(0, "rgba(180, 35, 8, 0.92)");
+        bg.addColorStop(0.45, "rgba(120, 22, 6, 0.65)");
+        bg.addColorStop(1, "rgba(12, 4, 2, 0.92)");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Rising procedural embers & warm flicker
+        const flicker = 0.85 + 0.15 * Math.sin(timeSec * 11.3) * Math.cos(timeSec * 6.7);
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.92, 40, w * 0.5, h * 0.85, w * 0.62);
+        glow.addColorStop(0, `rgba(255, 165, 36, ${0.55 * flicker})`);
+        glow.addColorStop(0.5, `rgba(234, 88, 12, ${0.28 * flicker})`);
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+
+        for (let i = 0; i < 42; i++) {
+          const seed = i * 137.5;
+          const life = (timeSec * (0.28 + (i % 5) * 0.07) + (seed % 1)) % 1;
+          const ex = ((seed * 19) % w) + Math.sin(timeSec * 2.4 + i) * 34;
+          const ey = h * (1.05 - life * 1.15);
+          const rad = (1 - life) * (3.5 + (i % 4) * 1.6);
+          ctx.fillStyle = `rgba(255, ${140 + (i % 90)}, 40, ${(1 - life) * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, Math.max(0.8, rad), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (q13.fallbackTheme === "rain") {
+        ctx.fillStyle = "rgba(6, 14, 26, 0.92)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(148, 205, 255, 0.42)";
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 90; i++) {
+          const rx = ((i * 83.7 + timeSec * 120) % (w + 80)) - 40;
+          const ry = ((i * 59.3 + timeSec * (680 + (i % 5) * 90)) % (h + 120)) - 60;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 6, ry + 34 + (i % 3) * 12);
+          ctx.stroke();
+        }
+      } else if (q13.fallbackTheme === "lightning") {
+        const pulse = Math.pow(Math.max(0, Math.sin(timeSec * 3.8) * Math.sin(timeSec * 13.7)), 6);
+        ctx.fillStyle = `rgba(${Math.round(12 + pulse * 140)}, ${Math.round(16 + pulse * 165)}, ${Math.round(32 + pulse * 210)}, 0.94)`;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      ctx.restore();
+    }
   }
 
   /**

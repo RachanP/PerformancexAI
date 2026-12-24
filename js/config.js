@@ -4,7 +4,7 @@
  */
 window.SV_CONFIG = {
   projectTitle: "Silenced Voices",
-  version: "v86",
+  version: "v87",
 
   stage: {
     // Logical drawing resolution of Center Backdrop surface
@@ -541,6 +541,60 @@ window.SV_CONFIG = {
       trackingMode: "off",
       defaultTransition: "fade",
       accentColor: "#991b1b"
+    },
+    {
+      id: 13,
+      code: "Q13",
+      hotkey: "]",
+      name: "S13 · ทดสอบจับเสียงไมค์ (Voice Trigger)",
+      subtitle: "พูดคำว่า ไฟ / ฝน / ฟ้าผ่า / ปกติ เพื่อสลับฉากหลัง Center แบบ Crossfade",
+      kind: "voice_trigger",
+      mediaSrc: null,
+      wingsActive: false,
+      sceneVisual: "voice_trigger",
+      trackingMode: "off",
+      defaultTransition: "fade",
+      accentColor: "#ec4899",
+      voiceConfig: {
+        lang: "th-TH",
+        cooldownMs: 1200,
+        crossfadeMs: 650,
+        defaultStateId: "default",
+        states: [
+          {
+            id: "default",
+            label: "เริ่มต้น (จอดำ)",
+            keywords: ["ปกติ", "รีเซ็ต", "เริ่มต้น", "จอดำ", "ดับ", "มืด"],
+            mediaSrc: null,
+            fallbackTheme: "idle",
+            accentColor: "#64748b"
+          },
+          {
+            id: "fire",
+            label: "ไฟ",
+            keywords: ["ไฟไหม้", "เปลวไฟ", "เพลิง", "ไฟ"],
+            mediaSrc: "assets/q13_fire.mp4",
+            fallbackTheme: "fire",
+            accentColor: "#f97316"
+          },
+          {
+            id: "rain",
+            label: "ฝน",
+            keywords: ["พายุฝน", "ฝนตก", "สายฝน", "ฝน"],
+            mediaSrc: "assets/q13_rain.mp4",
+            fallbackTheme: "rain",
+            accentColor: "#38bdf8"
+          },
+          {
+            id: "lightning",
+            label: "ฟ้าผ่า",
+            keywords: ["ฟ้าผ่า", "ฟ้าร้อง", "สายฟ้า", "ฟ้าแลบ"],
+            mediaSrc: "assets/q13_lightning.mp4",
+            fallbackTheme: "lightning",
+            accentColor: "#a855f7"
+          }
+        ]
+      }
     }
   ],
 
